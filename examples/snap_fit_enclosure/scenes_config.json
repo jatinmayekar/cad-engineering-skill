@@ -1,0 +1,120 @@
+{
+  "title": "Snap-Fit Enclosure \u00b7 CAD Inspector",
+  "footer": "cad-engineering-skill Showcase \u00b7 84 \u00d7 58 \u00d7 24.4 mm \u00b7 Zero-Support DfAM \u00b7 OKLCH Palette",
+  "catalog": [
+    {
+      "id": "full_assembly",
+      "label": "Full Enclosure Assembly",
+      "tag": "ASM",
+      "explodable": true,
+      "summary": "3-Part Snap-Fit Enclosure \u00b7 102 \u00d7 60.8 \u00d7 24.4 mm \u00b7 0.00 mm overlap \u00b7 4x Cantilever Clips",
+      "note": "Parametric open-source showcase built with cad-engineering-skill: 2.10 mm walls (5\u00d70.42 mm nozzle), 4x hollow M3 standoffs (58\u00d740 mm pitch), 45\u00b0 support-free internal snap catch groove, and 4 tapered cantilever clips (25\u00b0 entry / 45\u00b0 retention / 0.08 mm creep-relief gap).",
+      "defaultIso": [
+        1.15,
+        -1.35,
+        0.92
+      ],
+      "items": [
+        {
+          "stl": "enclosure_base",
+          "color": "steelBlue",
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "explode": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "stl": "pcb_controller",
+          "color": "warmOchre",
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "explode": [
+            0,
+            0,
+            16
+          ]
+        },
+        {
+          "stl": "snap_fit_lid",
+          "color": "sageTeal",
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "explode": [
+            0,
+            0,
+            34
+          ]
+        }
+      ]
+    },
+    {
+      "id": "enclosure_base",
+      "label": "Base Housing + M3 Bosses",
+      "tag": "STL",
+      "explodable": false,
+      "summary": "Base Housing \u00b7 102.0 \u00d7 60.8 \u00d7 20.2 mm \u00b7 2.10 mm Walls \u00b7 4\u00d7 M3 Standoffs \u00b7 45\u00b0 Catch Groove",
+      "note": "Flat-bed zero-support housing with 0.40 mm elephant's-foot chamfer, elongated M4 mounting ears, 58\u00d740 mm M3 PCB standoffs, and an internal 45\u00b0 trapezoidal snap-fit catch groove.",
+      "defaultIso": [
+        1.15,
+        -1.35,
+        1.05
+      ],
+      "items": [
+        {
+          "stl": "enclosure_base",
+          "color": "steelBlue"
+        }
+      ]
+    },
+    {
+      "id": "snap_fit_lid",
+      "label": "Cantilever Snap-Fit Lid",
+      "tag": "STL",
+      "explodable": false,
+      "summary": "Snap-Fit Lid \u00b7 84.0 \u00d7 58.0 \u00d7 11.8 mm \u00b7 6 Vent Slots \u00b7 4 Tapered Cantilever Clips",
+      "note": "Prints flat top-down with zero supports. 4 tapered cantilever clips (h_root=2.0 mm \u2192 h_tip=1.35 mm, 25\u00b0 entry ramp, 45\u00b0 retention ledge) engage the base groove with 0.08 mm seated creep relief.",
+      "defaultIso": [
+        1.15,
+        -1.35,
+        -0.75
+      ],
+      "items": [
+        {
+          "stl": "snap_fit_lid",
+          "color": "sageTeal"
+        }
+      ]
+    },
+    {
+      "id": "pcb_controller",
+      "label": "Controller PCB Reference",
+      "tag": "STL",
+      "explodable": false,
+      "summary": "Reference PCB \u00b7 72.0 \u00d7 48.0 \u00d7 7.6 mm \u00b7 58 \u00d7 40 mm M3 Mounting Pitch",
+      "note": "Reference electronics board (1.60 mm FR-4 thickness, \u00d83.2 mm M3 clearance holes, MCU, USB-C, 2\u00d78 GPIO header, reset button) used for automated clearance & section-plane fit checks.",
+      "defaultIso": [
+        1.15,
+        -1.35,
+        0.95
+      ],
+      "items": [
+        {
+          "stl": "pcb_controller",
+          "color": "warmOchre"
+        }
+      ]
+    }
+  ]
+}

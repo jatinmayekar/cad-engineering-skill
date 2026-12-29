@@ -85,15 +85,18 @@ def main():
     ap.add_argument("--vendor-dir", required=True, help="Dir containing three.module.min.js, OrbitControls.js, STLLoader.js")
     ap.add_argument("--stl-dir", required=True, help="Dir containing binary .stl files to embed")
     ap.add_argument("--template", required=True, help="Path to threejs_cad_viewer_template.html")
+    ap.add_argument("--config", default=None, help="Optional JSON file configuring title, footer, and multi-part assemblies")
     ap.add_argument("--out", required=True, help="Output self-contained HTML path")
     args = ap.parse_args()
 
     three_iife = bundle_three_iife(args.vendor_dir)
     embedded = encode_stl_dir(args.stl_dir)
+    viewer_cfg = json.load(open(args.config, "r", encoding="utf-8")) if args.config else {}
     tpl = open(args.template, "r", encoding="utf-8").read()
     html = (
         tpl.replace("__THREE_BUNDLE__", three_iife)
            .replace("__EMBEDDED_STLS_JSON__", json.dumps(embedded))
+           .replace("__VIEWER_CONFIG_JSON__", json.dumps(viewer_cfg))
     )
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as f:
