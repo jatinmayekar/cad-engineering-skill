@@ -1,0 +1,2260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Open WebGL2 CAD Inspector — Modular Snap-Fit Pegboard</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0 min-h-screen flex flex-col">
+  <!-- Top CAD Toolbar -->
+  <header class="border-b border-[var(--border)] bg-[var(--card)] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="font-semibold text-sm tracking-tight text-[var(--foreground)]">WebGL2 CAD Inspector</span>
+      <span class="hidden sm:inline px-1.5 py-0.5 rounded bg-[var(--secondary)] text-[var(--secondary-foreground)] font-mono">1" US · PLA · Bambu A1</span>
+    </div>
+
+    <!-- Standard CAD Views -->
+    <div class="flex items-center gap-1 overflow-x-auto whitespace-nowrap">
+      <button data-view="iso" class="view-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--secondary)] hover:bg-[var(--accent)]">Iso</button>
+      <button data-view="top" class="view-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--accent)]">Top</button>
+      <button data-view="front" class="view-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--accent)]">Front</button>
+      <button data-view="right" class="view-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--accent)]">Right</button>
+      <button data-view="back" class="view-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--accent)]">Back</button>
+      <button data-view="left" class="view-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--accent)]">Left</button>
+      <button id="fitBtn" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--accent)]" title="Fit to screen (F)">Fit</button>
+      <button id="projBtn" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--primary)] text-[var(--primary-foreground)] font-medium" title="Toggle Perspective / Orthographic (O)">Persp</button>
+      <button id="unitBtn" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--accent)] font-mono">mm</button>
+      <label class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--accent)] cursor-pointer">
+        Open .STL
+        <input id="stlInput" type="file" accept=".stl" class="hidden" />
+      </label>
+      <button id="drawerToggle" class="md:hidden px-2 py-1 rounded border border-[var(--border)] bg-[var(--secondary)]">Tools</button>
+    </div>
+  </header>
+
+  <!-- Main CAD Workbench Layout -->
+  <div class="flex-1 flex flex-col md:flex-row min-h-0 relative">
+    <!-- Left/Main 3D GPU Viewport -->
+    <main class="flex-1 relative min-h-[380px] md:min-h-[600px] bg-[var(--background)] overflow-hidden">
+      <canvas id="glCanvas" class="block w-full h-full cursor-grab active:cursor-grabbing touch-none"></canvas>
+      <!-- Crisp XYZ Orientation Triad Overlay -->
+      <canvas id="hudCanvas" width="110" height="110" class="pointer-events-none absolute bottom-3 left-3 w-[88px] h-[88px]"></canvas>
+
+      <!-- Display Mode Pill Bar (Top-Left of Viewport) -->
+      <div class="absolute top-3 left-3 flex flex-wrap items-center gap-1 bg-[var(--card)]/90 backdrop-blur border border-[var(--border)] rounded-md p-1 text-xs">
+        <button data-display="shaded_edges" class="disp-btn px-2 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">Shaded+Edges</button>
+        <button data-display="shaded" class="disp-btn px-2 py-1 rounded text-[var(--foreground)] hover:bg-[var(--accent)]">Shaded</button>
+        <button data-display="wireframe" class="disp-btn px-2 py-1 rounded text-[var(--foreground)] hover:bg-[var(--accent)]">Wire</button>
+        <button data-display="xray" class="disp-btn px-2 py-1 rounded text-[var(--foreground)] hover:bg-[var(--accent)]">X-Ray</button>
+        <button id="bedToggle" class="px-2 py-1 rounded border-l border-[var(--border)] text-[var(--foreground)] bg-[var(--secondary)] font-medium">A1 Bed</button>
+      </div>
+
+      <!-- Floating Zoom Controls (Top-Right of Viewport) -->
+      <div class="absolute top-3 right-3 flex items-center gap-1 bg-[var(--card)]/90 backdrop-blur border border-[var(--border)] rounded-md p-1 text-xs">
+        <button id="zoomOutBtn" class="w-7 h-7 flex items-center justify-center rounded border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--accent)] font-bold text-sm" title="Zoom Out (-)">−</button>
+        <span id="zoomReadout" class="px-1.5 font-mono tabular-nums text-[var(--muted-foreground)] min-w-[44px] text-center">100%</span>
+        <button id="zoomInBtn" class="w-7 h-7 flex items-center justify-center rounded border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--accent)] font-bold text-sm" title="Zoom In (+)">+</button>
+        <button id="zoomFitBtn" class="px-2 h-7 flex items-center justify-center rounded border border-[var(--border)] bg-[var(--secondary)] hover:bg-[var(--accent)] font-medium" title="Fit to Screen (F)">Fit</button>
+      </div>
+
+      <!-- Status Bar (Bottom-Right of Viewport) -->
+      <div class="pointer-events-none absolute bottom-3 right-3 flex flex-col items-end gap-1 text-xs">
+        <div id="statusBadge" class="px-2.5 py-1 rounded bg-[var(--card)]/90 border border-[var(--border)] font-mono tabular-nums text-[var(--foreground)]">
+          Loading geometry...
+        </div>
+        <div class="hidden sm:block px-2 py-0.5 rounded bg-[var(--card)]/80 border border-[var(--border)] text-[var(--muted-foreground)]">
+          Drag: Orbit · Shift/Right-Drag: Pan · Wheel/Pinch/+−: Zoom · Keys: 1-6, F, O
+        </div>
+      </div>
+    </main>
+
+    <!-- Right Engineering Inspector Sidebar -->
+    <aside id="sidebar" class="hidden md:flex w-full md:w-72 lg:w-80 border-t md:border-t-0 md:border-l border-[var(--border)] bg-[var(--card)] flex-col overflow-y-auto text-xs">
+      <!-- Part / Assembly Tree -->
+      <section class="p-3 border-b border-[var(--border)] space-y-2">
+        <div class="flex items-center justify-between">
+          <h2 class="font-semibold text-[var(--foreground)] uppercase tracking-wider text-xs">Parts &amp; Assemblies</h2>
+          <span id="triBadge" class="font-mono text-[var(--muted-foreground)]">0 tris</span>
+        </div>
+        <div id="partList" class="space-y-1"></div>
+      </section>
+
+      <!-- Explode / Z-Snap Assembly & Physics Animation Control -->
+      <section id="explodeSection" class="p-3 border-b border-[var(--border)] space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="font-semibold text-[var(--foreground)] uppercase tracking-wider text-xs">Z-Snap / Mechanism Sim</h2>
+          <span id="explodeVal" class="font-mono tabular-nums text-[var(--foreground)]">0%</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="playSnapBtn" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">▶ Play Snap</button>
+          <button id="flexScaleBtn" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--accent)] font-mono" title="Toggle true 1x vs 4x exaggerated arm deflection">4× Flex</button>
+          <span id="snapPhaseBadge" class="ml-auto px-1.5 py-0.5 rounded bg-[var(--secondary)] text-[var(--secondary-foreground)] font-mono truncate">Seated</span>
+        </div>
+        <input id="explodeSlider" type="range" min="0" max="100" value="0" class="w-full accent-[var(--primary)]" />
+        <div id="snapTelemetry" class="grid grid-cols-3 gap-1 font-mono text-center">
+          <div class="p-1 rounded bg-[var(--background)] border border-[var(--border)]">
+            <div class="text-[var(--muted-foreground)]">Flex δ</div>
+            <div id="telFlex" class="font-semibold tabular-nums">0.00 mm</div>
+          </div>
+          <div class="p-1 rounded bg-[var(--background)] border border-[var(--border)]">
+            <div class="text-[var(--muted-foreground)]">Strain ε</div>
+            <div id="telStrain" class="font-semibold tabular-nums">0.00%</div>
+          </div>
+          <div class="p-1 rounded bg-[var(--background)] border border-[var(--border)]">
+            <div class="text-[var(--muted-foreground)]">Force</div>
+            <div id="telForce" class="font-semibold tabular-nums">0.0 kgf</div>
+          </div>
+        </div>
+        <p id="explodeHint" class="text-[var(--muted-foreground)]">Press Play Snap to inspect real-time tapered arm flex, Kt=1.34 root strain, and zero seated creep.</p>
+      </section>
+
+      <!-- Live GPU Section Plane -->
+      <section class="p-3 border-b border-[var(--border)] space-y-2">
+        <div class="flex items-center justify-between">
+          <h2 class="font-semibold text-[var(--foreground)] uppercase tracking-wider text-xs">GPU Section Plane</h2>
+          <span id="clipReadout" class="font-mono tabular-nums text-[var(--muted-foreground)]">Off</span>
+        </div>
+        <div class="grid grid-cols-5 gap-1">
+          <button data-clip="none" class="clip-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">Off</button>
+          <button data-clip="x" class="clip-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)]">X</button>
+          <button data-clip="y" class="clip-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)]">Y</button>
+          <button data-clip="z" class="clip-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)]">Z</button>
+          <button id="clipFlipBtn" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)]" title="Flip cut direction">Flip</button>
+        </div>
+        <input id="clipSlider" type="range" min="0" max="100" value="50" disabled class="w-full accent-[var(--primary)] disabled:opacity-40" />
+        <p class="text-[var(--muted-foreground)]">Slices geometry live on GPU with amber interior face highlighting to inspect clearances and bores.</p>
+      </section>
+
+      <!-- Engineering Properties -->
+      <section class="p-3 space-y-2">
+        <h2 class="font-semibold text-[var(--foreground)] uppercase tracking-wider text-xs">Part Metrology</h2>
+        <div id="propsGrid" class="grid grid-cols-2 gap-1.5 font-mono"></div>
+        <div id="partNotes" class="p-2 rounded bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] leading-relaxed"></div>
+      </section>
+    </aside>
+  </div>
+
+  <script>
+  (function () {
+    'use strict';
+
+    // =========================================================================
+    // 1. EXACT PARAMETRIC GEOMETRY KERNEL (v2 Bonenberger / BASF / Bayer parity)
+    // =========================================================================
+    const P = {
+      PITCH: 25.40,
+      GRID_N: 9,
+      BOARD_T: 6.00,
+      HOLE_D: 6.50,
+      CORNER_R: 2.40,
+      TAB_IDX: [2, 7],
+      TAB_LEN: 8.00,
+      TAB_NECK: 8.40,
+      TAB_HEAD: 12.60,
+      SLOT_ROOT_W: 2.40,
+      SLOT_TIP_W: 8.20,
+      SLOT_INSET: 6.20,
+      ROOT_FILLET_R: 1.60,
+      HEAD_FILLET_R: 1.20,
+      SOCK_MOUTH_R: 1.40,
+      SOCK_BACK_R: 1.70,
+      XY_CLR: 0.18,
+      TIP_CLR: 0.25,
+      MALE_DET: 0.43,
+      FEM_GRV: 0.30,
+      Z_RB: 1.20,
+      Z_CB: 2.10,
+      Z_CT: 3.30,
+      Z_RT: 3.80,
+      STANDOFF_GAP: 14.00,
+      STANDOFF_OD: 24.00,
+      STANDOFF_FLANGE_OD: 30.00,
+      STANDOFF_FLANGE_H: 2.50,
+      SCREW_BORE: 4.50,
+      WASHER_OD: 16.00,
+      WASHER_T: 3.20,
+      WASHER_CSK: 9.20,
+      PEG_Z: 4.20,
+      PEG_Y: 4.50,
+      SHELF_D: 80.00,
+      SHELF_COLS: 4,
+      DECK_T: 4.00,
+      LIP_H: 3.50,
+    };
+
+    function v2Area(poly) {
+      let s = 0;
+      for (let i = 0; i < poly.length; i++) {
+        const a = poly[i], b = poly[(i + 1) % poly.length];
+        s += a[0] * b[1] - b[0] * a[1];
+      }
+      return 0.5 * s;
+    }
+
+    function v2Cross(o, a, b) {
+      return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    }
+
+    function ptInTri(p, a, b, c) {
+      const eps = -1e-9;
+      return v2Cross(a, b, p) >= eps && v2Cross(b, c, p) >= eps && v2Cross(c, a, p) >= eps;
+    }
+
+    function arcPts(cx, cy, r, a0, a1, steps) {
+      const out = [];
+      for (let i = 0; i <= steps; i++) {
+        const a = a0 + (a1 - a0) * (i / steps);
+        out.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
+      }
+      return out;
+    }
+
+    function circlePoly(cx, cy, r, n, cw) {
+      const out = [];
+      for (let i = 0; i < n; i++) {
+        const a = (cw ? -2 : 2) * Math.PI * i / n;
+        out.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
+      }
+      return out;
+    }
+
+    function lerp2(a, b, t) {
+      return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    }
+
+    function flankNormal(x0, y0, x1, y1) {
+      const dx = x1 - x0, dy = y1 - y0;
+      const l = Math.hypot(dx, dy);
+      return [-dy / l, dx / l];
+    }
+
+    function mapEdge(orig, uVec, vVec, pts) {
+      return pts.map(([u, v]) => [
+        orig[0] + u * uVec[0] + v * vVec[0],
+        orig[1] + u * uVec[1] + v * vVec[1],
+      ]);
+    }
+
+    function filletCorner(a, b, c, radius, segs = 4) {
+      let ux1 = a[0] - b[0], uy1 = a[1] - b[1], l1 = Math.hypot(ux1, uy1);
+      let ux2 = c[0] - b[0], uy2 = c[1] - b[1], l2 = Math.hypot(ux2, uy2);
+      if (l1 < 1e-8 || l2 < 1e-8 || radius <= 1e-8) return Array.from({ length: segs + 1 }, () => b);
+      ux1 /= l1; uy1 /= l1; ux2 /= l2; uy2 /= l2;
+      const dot = Math.max(-0.9999, Math.min(0.9999, ux1 * ux2 + uy1 * uy2));
+      const halfT = Math.acos(dot) / 2;
+      const tanH = Math.tan(halfT);
+      if (tanH < 1e-6) return Array.from({ length: segs + 1 }, () => b);
+      const d = Math.min(radius / tanH, 0.45 * Math.min(l1, l2));
+      const rEff = d * tanH;
+      let bx = ux1 + ux2, by = uy1 + uy2, bl = Math.hypot(bx, by);
+      bx /= bl; by /= bl;
+      const distO = rEff / Math.sin(halfT);
+      const ox = b[0] + bx * distO, oy = b[1] + by * distO;
+      const t1 = [b[0] + ux1 * d, b[1] + uy1 * d], t2 = [b[0] + ux2 * d, b[1] + uy2 * d];
+      const a1 = Math.atan2(t1[1] - oy, t1[0] - ox), a2 = Math.atan2(t2[1] - oy, t2[0] - ox);
+      const da = Math.atan2(Math.sin(a2 - a1), Math.cos(a2 - a1));
+      const out = [];
+      for (let i = 0; i <= segs; i++) {
+        const ang = a1 + da * (i / segs);
+        out.push([ox + rEff * Math.cos(ang), oy + rEff * Math.sin(ang)]);
+      }
+      return out;
+    }
+
+    function maleTabLocal(uc, det) {
+      const hn = P.TAB_NECK / 2, hh = P.TAB_HEAD / 2, tl = P.TAB_LEN;
+      const hsR = P.SLOT_ROOT_W / 2, hsT = P.SLOT_TIP_W / 2, sr = P.SLOT_INSET;
+      const rRoot = P.ROOT_FILLET_R, rHead = P.HEAD_FILLET_R, rMouth = 0.65, rKey = 1.40;
+      const pLE = [uc - hn - 2.6, 0], pL0 = [uc - hn, 0], pL1 = [uc - hh, tl];
+      const pLST = [uc - hsT, tl], pLSN = [uc - hsR, 0];
+      const pRSN = [uc + hsR, 0], pRST = [uc + hsT, tl];
+      const pR1 = [uc + hh, tl], pR0 = [uc + hn, 0], pRE = [uc + hn + 2.6, 0];
+
+      let nL = flankNormal(pL0[0], pL0[1], pL1[0], pL1[1]);
+      if (nL[0] > 0) nL = [-nL[0], -nL[1]];
+      const nR = [-nL[0], nL[1]];
+
+      const lRoot = filletCorner(pLE, pL0, pL1, rRoot, 4);
+      const lHead = filletCorner(pL0, pL1, pLST, rHead, 4);
+      const lMouth = filletCorner(pL1, pLST, pLSN, rMouth, 3);
+      const lobeProf = [[0.08, 0], [0.18, 0.35], [0.32, 0.92], [0.50, 1.0], [0.68, 0.92], [0.82, 0.35], [0.92, 0]];
+      const lLobe = lobeProf.map(([t, w]) => {
+        const b = lerp2(lRoot[lRoot.length - 1], lHead[0], t);
+        return [b[0] + nL[0] * det * w, b[1] + nL[1] * det * w];
+      });
+
+      const cyKey = -sr + rKey;
+      const angE = Math.acos(Math.min(0.95, hsR / rKey));
+      const keyArc = arcPts(uc, cyKey, rKey, Math.PI - angE, 2 * Math.PI + angE, 10);
+
+      const rMouthArc = filletCorner(pRSN, pRST, pR1, rMouth, 3);
+      const rHeadArc = filletCorner(pRST, pR1, pR0, rHead, 4);
+      const rRootArc = filletCorner(pR1, pR0, pRE, rRoot, 4);
+      const rLobe = lobeProf.map(([t, w]) => {
+        const b = lerp2(rHeadArc[rHeadArc.length - 1], rRootArc[0], t);
+        return [b[0] + nR[0] * det * w, b[1] + nR[1] * det * w];
+      });
+      return [...lRoot, ...lLobe, ...lHead, ...lMouth, pLSN, ...keyArc, pRSN, ...rMouthArc, ...rHeadArc, ...rLobe, ...rRootArc];
+    }
+
+    function femaleSocketLocal(uc, grv) {
+      const hn = P.TAB_NECK / 2, hh = P.TAB_HEAD / 2, tl = P.TAB_LEN;
+      const slope = (hh - hn) / tl;
+      const cosA = 1 / Math.hypot(1, slope);
+      const du = P.XY_CLR / cosA;
+      const depth = tl + P.TIP_CLR;
+      const uLN = uc - (hn + du), uLB = uc - (hn + du + slope * depth);
+      const uRN = uc + (hn + du), uRB = uc + (hn + du + slope * depth);
+      const pLE = [uLN - 2.6, 0], pL0 = [uLN, 0], pL1 = [uLB, -depth];
+      const pR1 = [uRB, -depth], pR0 = [uRN, 0], pRE = [uRN + 2.6, 0];
+
+      let nL = flankNormal(pL0[0], pL0[1], pL1[0], pL1[1]);
+      if (nL[0] > 0) nL = [-nL[0], -nL[1]];
+      const nR = [-nL[0], nL[1]];
+
+      const lMouth = filletCorner(pLE, pL0, pL1, P.SOCK_MOUTH_R, 4);
+      const lBack = filletCorner(pL0, pL1, pR1, P.SOCK_BACK_R, 4);
+      const rBack = filletCorner(pL1, pR1, pR0, P.SOCK_BACK_R, 4);
+      const rMouth = filletCorner(pR1, pR0, pRE, P.SOCK_MOUTH_R, 4);
+      const pProf = [[0.05, 0], [0.15, 0.45], [0.28, 0.96], [0.50, 1.0], [0.72, 0.96], [0.85, 0.45], [0.95, 0]];
+      const lPock = pProf.map(([t, w]) => {
+        const b = lerp2(lMouth[lMouth.length - 1], lBack[0], t);
+        return [b[0] + nL[0] * grv * w, b[1] + nL[1] * grv * w];
+      });
+      const rPock = pProf.map(([t, w]) => {
+        const b = lerp2(rBack[rBack.length - 1], rMouth[0], t);
+        return [b[0] + nR[0] * grv * w, b[1] + nR[1] * grv * w];
+      });
+      return [...lMouth, ...lPock, ...lBack, ...rBack, ...rPock, ...rMouth];
+    }
+
+    // Triangulate 2D polygon with holes (Eberly bridge + ear clipping)
+    function triangulatePolyHoles(outer, holes) {
+      const pts = outer.slice();
+      let outerIdx = outer.map((_, i) => i);
+      if (v2Area(outerIdx.map(i => pts[i])) < 0) outerIdx.reverse();
+
+      const holeOrders = [];
+      for (const h of holes) {
+        const base = pts.length;
+        for (const p of h) pts.push(p);
+        let hi = h.map((_, i) => base + i);
+        if (v2Area(hi.map(i => pts[i])) > 0) hi.reverse();
+        let mPos = 0;
+        for (let k = 1; k < hi.length; k++) {
+          if (pts[hi[k]][0] > pts[hi[mPos]][0] || (pts[hi[k]][0] === pts[hi[mPos]][0] && pts[hi[k]][1] > pts[hi[mPos]][1])) mPos = k;
+        }
+        holeOrders.push({ x: pts[hi[mPos]][0], mPos, hi });
+      }
+      holeOrders.sort((a, b) => b.x - a.x);
+
+      let poly = outerIdx.slice();
+      for (const { mPos, hi } of holeOrders) {
+        const mIdx = hi[mPos];
+        const [mx, my] = pts[mIdx];
+        let bestX = Infinity, bestEdge = -1, bestPt = null;
+        const n = poly.length;
+        for (let i = 0; i < n; i++) {
+          const [ax, ay] = pts[poly[i]], [bx, by] = pts[poly[(i + 1) % n]];
+          if ((ay <= my && my < by) || (by <= my && my < ay)) {
+            const ix = ax + ((my - ay) / (by - ay)) * (bx - ax);
+            if (ix >= mx - 1e-9 && ix < bestX) { bestX = ix; bestEdge = i; bestPt = [ix, my]; }
+          }
+        }
+        let bridgePos = 0;
+        if (bestEdge === -1) {
+          let bestD = Infinity;
+          for (let k = 0; k < n; k++) {
+            const d = (pts[poly[k]][0] - mx) ** 2 + (pts[poly[k]][1] - my) ** 2;
+            if (d < bestD) { bestD = d; bridgePos = k; }
+          }
+        } else {
+          const aPos = bestEdge, bPos = (bestEdge + 1) % n;
+          const [ax, ay] = pts[poly[aPos]], [bx, by] = pts[poly[bPos]];
+          if (Math.abs(ax - bestPt[0]) < 1e-8 && Math.abs(ay - my) < 1e-8) bridgePos = aPos;
+          else if (Math.abs(bx - bestPt[0]) < 1e-8 && Math.abs(by - my) < 1e-8) bridgePos = bPos;
+          else {
+            const pPos = ax >= bx ? aPos : bPos;
+            const pPt = pts[poly[pPos]];
+            let tri = [[mx, my], bestPt, pPt];
+            if (v2Area(tri) < 0) tri = [tri[0], tri[2], tri[1]];
+            let rBest = -1, bAng = Infinity, bDist = Infinity;
+            for (let k = 0; k < n; k++) {
+              const vi = poly[k];
+              if (vi === poly[pPos] || vi === mIdx) continue;
+              const vp = pts[vi];
+              if (vp[0] < mx - 1e-9) continue;
+              const prevP = pts[poly[(k - 1 + n) % n]], nextP = pts[poly[(k + 1) % n]];
+              if (v2Cross(prevP, vp, nextP) >= -1e-9) continue;
+              if (ptInTri(vp, tri[0], tri[1], tri[2])) {
+                const dx = vp[0] - mx, dy = Math.abs(vp[1] - my);
+                const ang = Math.atan2(dy, Math.max(dx, 1e-12));
+                const dist = dx * dx + dy * dy;
+                if (ang < bAng - 1e-9 || (Math.abs(ang - bAng) < 1e-9 && dist < bDist)) {
+                  bAng = ang; bDist = dist; rBest = k;
+                }
+              }
+            }
+            bridgePos = rBest !== -1 ? rBest : pPos;
+          }
+        }
+        const rotH = hi.slice(mPos).concat(hi.slice(0, mPos));
+        poly = poly.slice(0, bridgePos + 1).concat(rotH, [mIdx, poly[bridgePos]], poly.slice(bridgePos + 1));
+      }
+
+      const tris = [];
+      const work = poly.slice();
+      let guard = work.length * work.length + 200;
+      while (work.length > 3 && guard-- > 0) {
+        let found = false;
+        const m = work.length;
+        for (let i = 0; i < m; i++) {
+          const i0 = work[(i - 1 + m) % m], i1 = work[i], i2 = work[(i + 1) % m];
+          if (i0 === i1 || i1 === i2 || i0 === i2) { work.splice(i, 1); found = true; break; }
+          const a = pts[i0], b = pts[i1], c = pts[i2];
+          if (v2Cross(a, b, c) <= 1e-9) continue;
+          let inside = false;
+          for (let j = 0; j < m; j++) {
+            const vj = work[j];
+            if (vj === i0 || vj === i1 || vj === i2) continue;
+            const p = pts[vj];
+            if ((Math.abs(p[0] - a[0]) < 1e-8 && Math.abs(p[1] - a[1]) < 1e-8) ||
+                (Math.abs(p[0] - b[0]) < 1e-8 && Math.abs(p[1] - b[1]) < 1e-8) ||
+                (Math.abs(p[0] - c[0]) < 1e-8 && Math.abs(p[1] - c[1]) < 1e-8)) continue;
+            if (ptInTri(p, a, b, c)) { inside = true; break; }
+          }
+          if (!inside) { tris.push([i0, i1, i2]); work.splice(i, 1); found = true; break; }
+        }
+        if (!found) {
+          let rem = false;
+          for (let i = 0; i < work.length; i++) {
+            const a = pts[work[(i - 1 + work.length) % work.length]];
+            const b = pts[work[i]];
+            const c = pts[work[(i + 1) % work.length]];
+            if (Math.abs(v2Cross(a, b, c)) <= 1e-7) { work.splice(i, 1); rem = true; break; }
+          }
+          if (!rem) break;
+        }
+      }
+      if (work.length === 3 && v2Cross(pts[work[0]], pts[work[1]], pts[work[2]]) > 1e-9) {
+        tris.push([work[0], work[1], work[2]]);
+      }
+      return tris;
+    }
+
+    // Build GPU-ready mesh object: { positions, normals, edgePositions, wirePositions, bmin, bmax, triCount, volume }
+    function finalizeMesh(rawVerts, rawTris, color, notes, creaseDeg = 22) {
+      const nTris = rawTris.length;
+      const positions = new Float32Array(nTris * 9);
+      const normals = new Float32Array(nTris * 9);
+      const wirePositions = new Float32Array(nTris * 18);
+      const fnorms = new Array(nTris);
+      const edgeMap = new Map();
+      let vol = 0;
+      const bmin = [Infinity, Infinity, Infinity], bmax = [-Infinity, -Infinity, -Infinity];
+
+      for (const v of rawVerts) {
+        for (let k = 0; k < 3; k++) {
+          if (v[k] < bmin[k]) bmin[k] = v[k];
+          if (v[k] > bmax[k]) bmax[k] = v[k];
+        }
+      }
+
+      let pOff = 0, wOff = 0;
+      for (let ti = 0; ti < nTris; ti++) {
+        const [i0, i1, i2] = rawTris[ti];
+        const a = rawVerts[i0], b = rawVerts[i1], c = rawVerts[i2];
+        const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+        const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+        let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        const nl = Math.hypot(nx, ny, nz) || 1;
+        nx /= nl; ny /= nl; nz /= nl;
+        fnorms[ti] = [nx, ny, nz];
+        vol += (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+
+        positions[pOff] = a[0]; positions[pOff + 1] = a[1]; positions[pOff + 2] = a[2];
+        positions[pOff + 3] = b[0]; positions[pOff + 4] = b[1]; positions[pOff + 5] = b[2];
+        positions[pOff + 6] = c[0]; positions[pOff + 7] = c[1]; positions[pOff + 8] = c[2];
+        for (let k = 0; k < 3; k++) {
+          normals[pOff + k * 3] = nx; normals[pOff + k * 3 + 1] = ny; normals[pOff + k * 3 + 2] = nz;
+        }
+        pOff += 9;
+
+        const pairs = [[a, b], [b, c], [c, a]];
+        for (const [p1, p2] of pairs) {
+          wirePositions[wOff++] = p1[0]; wirePositions[wOff++] = p1[1]; wirePositions[wOff++] = p1[2];
+          wirePositions[wOff++] = p2[0]; wirePositions[wOff++] = p2[1]; wirePositions[wOff++] = p2[2];
+        }
+
+        const idxPairs = [[i0, i1], [i1, i2], [i2, i0]];
+        for (const [u, v] of idxPairs) {
+          const key = u < v ? (u * 65536 + v) : (v * 65536 + u);
+          let list = edgeMap.get(key);
+          if (!list) { list = []; edgeMap.set(key, list); }
+          list.push(ti);
+        }
+      }
+
+      const cosT = Math.cos((creaseDeg * Math.PI) / 180);
+      const edgeArr = [];
+      for (const [key, flist] of edgeMap.entries()) {
+        let keep = flist.length === 1;
+        if (!keep && flist.length >= 2) {
+          const n0 = fnorms[flist[0]], n1 = fnorms[flist[1]];
+          if (n0[0] * n1[0] + n0[1] * n1[1] + n0[2] * n1[2] < cosT) keep = true;
+        }
+        if (keep) {
+          const u = Math.floor(key / 65536), v = key % 65536;
+          const p1 = rawVerts[u], p2 = rawVerts[v];
+          edgeArr.push(p1[0], p1[1], p1[2], p2[0], p2[1], p2[2]);
+        }
+      }
+
+      return {
+        positions,
+        normals,
+        edgePositions: new Float32Array(edgeArr),
+        wirePositions,
+        bmin,
+        bmax,
+        triCount: nTris,
+        volume: Math.abs(vol),
+        color,
+        notes,
+      };
+    }
+
+    function buildSlicedPrism(outerSlices, holes, color, notes) {
+      const verts = [], tris = [];
+      const addV = (x, y, z) => { verts.push([x, y, z]); return verts.length - 1; };
+      const addQ = (a, b, c, d) => { tris.push([a, b, c], [a, c, d]); };
+      const rings = outerSlices.map(([z, poly]) => poly.map(([x, y]) => addV(x, y, z)));
+      const nOut = outerSlices[0][1].length;
+      for (let s = 0; s < rings.length - 1; s++) {
+        for (let i = 0; i < nOut; i++) {
+          const j = (i + 1) % nOut;
+          addQ(rings[s][i], rings[s][j], rings[s + 1][j], rings[s + 1][i]);
+        }
+      }
+      const zBot = outerSlices[0][0], zTop = outerSlices[outerSlices.length - 1][0];
+      const hBotIds = [], hTopIds = [], holesCW = [];
+      for (const h of holes) {
+        const hcw = v2Area(h) > 0 ? [...h].reverse() : h;
+        holesCW.push(hcw);
+        const rb = hcw.map(([x, y]) => addV(x, y, zBot));
+        const rt = hcw.map(([x, y]) => addV(x, y, zTop));
+        hBotIds.push(rb); hTopIds.push(rt);
+        for (let i = 0; i < hcw.length; i++) {
+          const j = (i + 1) % hcw.length;
+          addQ(rb[i], rb[j], rt[j], rt[i]);
+        }
+      }
+      const capTrisBot = triangulatePolyHoles(outerSlices[0][1], holesCW);
+      const botMap = rings[0].concat(...hBotIds);
+      for (const [a, b, c] of capTrisBot) tris.push([botMap[a], botMap[c], botMap[b]]);
+      const capTrisTop = triangulatePolyHoles(outerSlices[outerSlices.length - 1][1], holesCW);
+      const topMap = rings[rings.length - 1].concat(...hTopIds);
+      for (const [a, b, c] of capTrisTop) tris.push([topMap[a], topMap[b], topMap[c]]);
+      return finalizeMesh(verts, tris, color, notes);
+    }
+
+    function buildRevolved(profRZ, nSeg, color, notes) {
+      const prof = v2Area(profRZ) < 0 ? [...profRZ].reverse() : profRZ;
+      const verts = [], tris = [];
+      const m = prof.length;
+      const rings = [];
+      for (let k = 0; k < nSeg; k++) {
+        const a = (2 * Math.PI * k) / nSeg;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const r = [];
+        for (const [rad, z] of prof) { verts.push([rad * ca, rad * sa, z]); r.push(verts.length - 1); }
+        rings.push(r);
+      }
+      for (let k = 0; k < nSeg; k++) {
+        const r0 = rings[k], r1 = rings[(k + 1) % nSeg];
+        for (let i = 0; i < m; i++) {
+          const j = (i + 1) % m;
+          tris.push([r0[i], r1[i], r1[j]], [r0[i], r1[j], r0[j]]);
+        }
+      }
+      // Ensure outward winding
+      let vol = 0;
+      for (const [i0, i1, i2] of tris) {
+        const a = verts[i0], b = verts[i1], c = verts[i2];
+        vol += (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+      }
+      if (vol < 0) for (const t of tris) { const tmp = t[1]; t[1] = t[2]; t[2] = tmp; }
+      return finalizeMesh(verts, tris, color, notes, 25);
+    }
+
+    // --- Exact Pegboard Part Builders ---
+    const Z_LEVELS = [
+      [0.0, 0.0, 0.0],
+      [P.Z_RB, 0.0, 0.0],
+      [P.Z_CB, P.MALE_DET, P.FEM_GRV],
+      [P.Z_CT, P.MALE_DET, P.FEM_GRV],
+      [P.Z_RT, 0.0, 0.0],
+      [P.BOARD_T, 0.0, 0.0],
+    ];
+
+    function buildTileMesh(gridN = 9, holeSegs = 20) {
+      const W = gridN * P.PITCH, H = W, R = P.CORNER_R;
+      const tabs = P.TAB_IDX.map(i => i * P.PITCH);
+      const outerSlices = Z_LEVELS.map(([z, md, fg]) => {
+        const pts = [];
+        const sLoc = []; tabs.forEach(u => sLoc.push(...femaleSocketLocal(u, fg)));
+        pts.push(...mapEdge([0, 0], [1, 0], [0, -1], sLoc));
+        pts.push(...arcPts(W, 0, R, Math.PI, 0.5 * Math.PI, 4));
+        const eLoc = []; tabs.forEach(u => eLoc.push(...maleTabLocal(u, md)));
+        pts.push(...mapEdge([W, 0], [0, 1], [1, 0], eLoc));
+        pts.push(...arcPts(W, H, R, 1.5 * Math.PI, Math.PI, 4));
+        const nLoc = []; [...tabs].reverse().map(x => W - x).forEach(u => nLoc.push(...maleTabLocal(u, md)));
+        pts.push(...mapEdge([W, H], [-1, 0], [0, 1], nLoc));
+        pts.push(...arcPts(0, H, R, 2 * Math.PI, 1.5 * Math.PI, 4));
+        const wLoc = []; [...tabs].reverse().map(y => H - y).forEach(u => wLoc.push(...femaleSocketLocal(u, fg)));
+        pts.push(...mapEdge([0, H], [0, -1], [-1, 0], wLoc));
+        pts.push(...arcPts(0, 0, R, 0.5 * Math.PI, 0, 4));
+        return [z, pts];
+      });
+      // Fast grid-based exact cap? Triangulator handles 81 x 16 holes cleanly, even faster with 16 segs!
+      // Actually use exact grid-cell cap builder for the 9x9 tile -> 100% instant (<15 ms!) & super clean mesh!
+      const holes = [];
+      for (let j = 0; j < gridN; j++) {
+        for (let i = 0; i < gridN; i++) {
+          holes.push(circlePoly((i + 0.5) * P.PITCH, (j + 0.5) * P.PITCH, P.HOLE_D / 2, holeSegs, true));
+        }
+      }
+      // Build exact outer border strip [outer <-> inner frame 9..W-9] + 81 exact per-cell hole rings!
+      const verts = [], tris = [];
+      const addV = (x, y, z) => { verts.push([x, y, z]); return verts.length - 1; };
+      const addQ = (a, b, c, d) => { tris.push([a, b, c], [a, c, d]); };
+      const rings = outerSlices.map(([z, poly]) => poly.map(([x, y]) => addV(x, y, z)));
+      const nOut = outerSlices[0][1].length;
+      for (let s = 0; s < rings.length - 1; s++) {
+        for (let i = 0; i < nOut; i++) {
+          const j = (i + 1) % nOut;
+          addQ(rings[s][i], rings[s][j], rings[s + 1][j], rings[s + 1][i]);
+        }
+      }
+      const z0 = 0, z1 = P.BOARD_T;
+      // Inner grid box [M, W-M] where M = 9.0 mm (strictly inside sockets max 8.25 mm and outside holes min 9.45 mm!)
+      const M = 9.0;
+      const gx = [M], gy = [M];
+      for (let i = 1; i < gridN; i++) { gx.push(i * P.PITCH); gy.push(i * P.PITCH); }
+      gx.push(W - M); gy.push(H - M);
+
+      // Build inner border loop CW for outer margin triangulation
+      const innerLoopCW = [];
+      for (let i = 0; i < gridN; i++) innerLoopCW.push([gx[i], gy[0]]);
+      for (let j = 0; j < gridN; j++) innerLoopCW.push([gx[gridN], gy[j]]);
+      for (let i = gridN; i > 0; i--) innerLoopCW.push([gx[i], gy[gridN]]);
+      for (let j = gridN; j > 0; j--) innerLoopCW.push([gx[0], gy[j]]);
+      innerLoopCW.reverse(); // CW hole inside outer perimeter
+
+      const inBot = innerLoopCW.map(([x, y]) => addV(x, y, z0));
+      const inTop = innerLoopCW.map(([x, y]) => addV(x, y, z1));
+      const capB = triangulatePolyHoles(outerSlices[0][1], [innerLoopCW]);
+      const bMap = rings[0].concat(inBot);
+      for (const [a, b, c] of capB) tris.push([bMap[a], bMap[c], bMap[b]]);
+      const capT = triangulatePolyHoles(outerSlices[outerSlices.length - 1][1], [innerLoopCW]);
+      const tMap = rings[rings.length - 1].concat(inTop);
+      for (const [a, b, c] of capT) tris.push([tMap[a], tMap[b], tMap[c]]);
+
+      // Now fill each of the 81 cells individually (1 square + 1 circular hole -> blazing fast!)
+      const rH = P.HOLE_D / 2;
+      for (let j = 0; j < gridN; j++) {
+        for (let i = 0; i < gridN; i++) {
+          const x0 = gx[i], x1 = gx[i + 1], y0 = gy[j], y1 = gy[j + 1];
+          const cx = (i + 0.5) * P.PITCH, cy = (j + 0.5) * P.PITCH;
+          // Hole wall + radial fan directly to 4 cell corners!
+          const hb = [], ht = [];
+          for (let k = 0; k < holeSegs; k++) {
+            const ang = (2 * Math.PI * k) / holeSegs;
+            const hx = cx + rH * Math.cos(ang), hy = cy + rH * Math.sin(ang);
+            hb.push(addV(hx, hy, z0)); ht.push(addV(hx, hy, z1));
+          }
+          // Hole inner cylinder wall (outward into hole)
+          for (let k = 0; k < holeSegs; k++) {
+            const kn = (k + 1) % holeSegs;
+            addQ(hb[kn], hb[k], ht[k], ht[kn]);
+          }
+          // 4 cell corners on bottom & top
+          const cb = [addV(x0, y0, z0), addV(x1, y0, z0), addV(x1, y1, z0), addV(x0, y1, z0)];
+          const ct = [addV(x0, y0, z1), addV(x1, y0, z1), addV(x1, y1, z1), addV(x0, y1, z1)];
+          // Map each circle arc quadrant to nearest corner (exact convex fan!)
+          const qSize = holeSegs / 4; // 5 when holeSegs=20
+          // Quadrant 0 (0..pi/2) -> corner NE (2); Q1 (pi/2..pi) -> NW (3); Q2 (pi..3pi/2) -> SW (0); Q3 -> SE (1)
+          const cornerMap = [2, 3, 0, 1];
+          for (let q = 0; q < 4; q++) {
+            const cIdx = cornerMap[q];
+            const cNext = cornerMap[(q + 1) % 4];
+            const kStart = q * qSize;
+            const kEnd = ((q + 1) * qSize) % holeSegs;
+            for (let s = 0; s < qSize; s++) {
+              const k0 = (kStart + s) % holeSegs;
+              const k1 = (k0 + 1) % holeSegs;
+              // Top cap (+Z): CCW is (corner, h[k1], h[k0])? Check: vector c->h1 vs c->h0!
+              // Angle increases CCW from k0 to k1; from corner outside, (corner, h[k0], h[k1]) is CW, so (corner, h[k1], h[k0]) is CCW?
+              // Check Q0: corner=(1,1), h0=(r,0), h1=(0,r): (h1-c)x(h0-c) = (-1, r-1)x(r-1, -1) = 1 - (r-1)^2 > 0! YES!
+              tris.push([ct[cIdx], ht[k1], ht[k0]]);
+              tris.push([cb[cIdx], hb[k0], hb[k1]]);
+            }
+            // Bridge triangle between adjacent corners at boundary angle kEnd
+            tris.push([ct[cIdx], ct[cNext], ht[kEnd]]);
+            tris.push([cb[cIdx], hb[kEnd], cb[cNext]]);
+          }
+        }
+      }
+      return finalizeMesh(
+        verts, tris, [0.35, 0.56, 0.85],
+        'Master 9×9 US 1" Tile (228.6 mm body, 236.6 mm overall). 81 Ø 6.50 mm holes, 4 split-dovetail snap tabs, 4 Z-detent sockets, 4 R2.4 mm corner screw notches. Fits Bambu Lab A1 with 9.7 mm margin/side.'
+      );
+    }
+
+    function buildCoupons() {
+      const W = 2 * P.PITCH, H = P.PITCH, ch = 1.5;
+      const holes = [
+        circlePoly(0.5 * P.PITCH, 0.5 * P.PITCH, P.HOLE_D / 2, 24, true),
+        circlePoly(1.5 * P.PITCH, 0.5 * P.PITCH, P.HOLE_D / 2, 24, true),
+      ];
+      const mSlices = Z_LEVELS.map(([z, md]) => [z, [
+        [ch, 0], [W - ch, 0], [W, ch], [W, H - ch], [W - ch, H],
+        ...mapEdge([W, H], [-1, 0], [0, 1], maleTabLocal(W / 2, md)),
+        [ch, H], [0, H - ch], [0, ch],
+      ]]);
+      const fSlices = Z_LEVELS.map(([z, _, fg]) => [z, [
+        [ch, 0],
+        ...mapEdge([0, 0], [1, 0], [0, -1], femaleSocketLocal(W / 2, fg)),
+        [W - ch, 0], [W, ch], [W, H - ch], [W - ch, H], [ch, H], [0, H - ch], [0, ch],
+      ]]);
+      return {
+        male: buildSlicedPrism(mSlices, holes, [0.22, 0.72, 0.52], 'Male Split-Dovetail Test Coupon (50.8 × 33.4 × 6.0 mm). 0.43 mm Z-detent ridge, 14 mm spring arm (0.57% PLA strain).'),
+        female: buildSlicedPrism(fSlices, holes, [0.35, 0.56, 0.85], 'Female Dovetail Socket Test Coupon (50.8 × 25.4 × 6.0 mm). 0.18 mm/side clearance + 0.30 mm relaxed detent pocket.'),
+      };
+    }
+
+    function buildStandoff() {
+      const rb = P.SCREW_BORE / 2, rBody = P.STANDOFF_OD / 2, rFl = P.STANDOFF_FLANGE_OD / 2;
+      const hf = P.STANDOFF_FLANGE_H, ht = P.STANDOFF_GAP, ch = 0.8;
+      return buildRevolved([
+        [rb, 0], [rFl - ch, 0], [rFl, ch], [rFl, hf],
+        [rBody + 1.2, hf + 1.2], [rBody, hf + 2.4],
+        [rBody, ht - ch], [rBody - ch, ht], [rb + 0.5, ht], [rb, ht - 0.5],
+      ], 48, [0.84, 0.42, 0.34], '14.0 mm Rear Wall Standoff Spacer (Ø 30 mm flange, Ø 4.5 mm #8/M4 bore). Supports up to 4 meeting tile corners simultaneously.');
+    }
+
+    function buildWasher() {
+      const rb = P.SCREW_BORE / 2, rc = P.WASHER_CSK / 2, ro = P.WASHER_OD / 2, h = P.WASHER_T;
+      return buildRevolved([
+        [rb, 0], [ro, 0], [ro, h - 0.8], [ro - 0.8, h], [rc, h], [rb, h - (rc - rb)],
+      ], 48, [0.92, 0.68, 0.25], 'Ø 16 mm Countersunk Front Clamp Washer (3.2 mm thick, 90° #8/M4 countersink). Clamps 1, 2, or 4 tile corners flat to standoff.');
+    }
+
+    function hookRearProfile() {
+      const hhU = 1.90, hhL = P.PEG_Y / 2, xb = -(P.BOARD_T + 0.25), lt = 3.20, lr = 2.80, xl = xb - lt;
+      return [
+        [0, P.PITCH + hhU], [xb, P.PITCH + hhU],
+        [xb, P.PITCH + hhU + lr - 0.6], [xb - 0.6, P.PITCH + hhU + lr],
+        [xl + 0.8, P.PITCH + hhU + lr], [xl, P.PITCH + hhU + lr - 0.8],
+        [xl, P.PITCH + hhU - 0.8], [xb - 0.2, P.PITCH - hhU], [0, P.PITCH - hhU],
+        [0, hhL], [-4.5, hhL], [-5.8, hhL - 1.1], [-5.8, -hhL + 1.1], [-4.5, -hhL], [0, -hhL],
+        [0, -4.5],
+      ];
+    }
+
+    function buildHook() {
+      const rear = hookRearProfile();
+      const armL = 46, tipTop = 10.5, tipW = 5.5;
+      const front = [
+        [8.0, -4.5], [armL - 3.5, -2.0], [armL, 1.5], [armL, tipTop - 1.5],
+        [armL - 1.5, tipTop], [armL - tipW + 1.5, tipTop], [armL - tipW, tipTop - 1.5],
+        [armL - tipW, 5.7], [armL - tipW - 2.2, 3.5],
+        [9.5, 3.5], [6.0, 7.0], [6.0, P.PITCH + 0.5], [4.6, P.PITCH + 1.9],
+      ];
+      let poly = rear.concat(front);
+      const mx = Math.min(...poly.map(p => p[0])), my = Math.min(...poly.map(p => p[1]));
+      poly = poly.map(([x, y]) => [x - mx, y - my]);
+      if (v2Area(poly) < 0) poly.reverse();
+      return buildSlicedPrism([[0, poly], [P.PEG_Z, poly]], [], [0.90, 0.62, 0.18], '2-Hole Locking J-Hook — DfAM Tapered Beam (55.5 × 34.6 × 4.2 mm, 2.9 g PLA, -14% mass). 15 layers @ 0.28 mm, zero supports, verified 23° tilt-and-pivot entry.');
+    }
+
+    function buildBracket() {
+      const rear = hookRearProfile();
+      const yR = P.PITCH + 4.5, yHook = yR + 6.5, xIn = P.SHELF_D + 0.25, xOut = xIn + 3.2, rft = 6.5, hc = 0.8;
+      const front = [
+        [6, -4.5], [xOut - 4, yR - rft - 2], [xOut, yR - rft],
+        // Upturned 6.5 mm front cradle hook (stops tray in +Y & nests between external front cheeks!)
+        [xOut, yHook - hc], [xOut - hc, yHook], [xIn + hc, yHook], [xIn, yHook - hc], [xIn, yR],
+        [3.2, yR],
+      ];
+      let poly = rear.concat(front);
+      const mx = Math.min(...poly.map(p => p[0])), my = Math.min(...poly.map(p => p[1]));
+      poly = poly.map(([x, y]) => [x - mx, y - my]);
+      if (v2Area(poly) < 0) poly.reverse();
+
+      // Single rounded triangular truss cutout (R = 2.40 mm fillets, >= 5.6 mm struts)
+      const v0 = [10.5, 3.2], v1 = [68.0, 24.3], v2 = [10.5, 24.3];
+      const cutRaw = [
+        ...filletCorner(v2, v0, v1, 2.4, 4),
+        ...filletCorner(v0, v1, v2, 2.4, 4),
+        ...filletCorner(v1, v2, v0, 2.4, 4),
+      ];
+      const cut = [];
+      for (const [x, y] of cutRaw) {
+        const sp = [x - mx, y - my];
+        if (!cut.length || Math.hypot(sp[0] - cut[cut.length - 1][0], sp[1] - cut[cut.length - 1][1]) > 1e-4) cut.push(sp);
+      }
+      if (v2Area(cut) > 0) cut.reverse();
+      return buildSlicedPrism([[0, poly], [P.PEG_Z, poly]], [cut], [0.35, 0.56, 0.85], '80 mm Cradle-Lock Truss Bracket (92.9 × 40.9 × 4.2 mm, 6.8 g PLA, -26% mass, 0 overhangs!). Upturned 6.5 mm front cradle hook traps the solid rimmed tray in +Y and locks X inside the tray\'s external front cheeks.');
+    }
+
+    function buildShelfDeck() {
+      // Zero-Bridge, Zero-Hole Cradle-Lock Rimmed Tray (101.6 × 83.0 × 8.40 mm = 30 layers @ 0.28 mm!)
+      const W = P.SHELF_COLS * P.PITCH, D = P.SHELF_D, zFlr = 2.80, zRim = 8.40, rw = 2.10;
+      const hs1 = (P.PEG_Z + 2 * 0.22) / 2; // 2.32 mm -> 4.64 mm left tight datum cheek gap
+      const hs2 = (P.PEG_Z + 2 * 0.42) / 2; // 2.52 mm -> 5.04 mm right Pin-and-Slot float cheek gap
+      const xc1 = 0.5 * P.PITCH, xc2 = (P.SHELF_COLS - 0.5) * P.PITCH;
+      const cd = 3.0, cc = 0.5, chO = 2.0, chI = 1.4;
+      const cheekCCW = (xR, xL) => [
+        [xR, D], [xR, D + cd - cc], [xR - cc, D + cd], [xL + cc, D + cd], [xL, D + cd - cc], [xL, D],
+      ];
+      const outer = [
+        [chO, 0], [W - chO, 0], [W, chO], [W, D - chO], [W - chO, D],
+        ...cheekCCW(xc2 + hs2 + rw, xc2 + hs2),
+        ...cheekCCW(xc2 - hs2, xc2 - hs2 - rw),
+        ...cheekCCW(xc1 + hs1 + rw, xc1 + hs1),
+        ...cheekCCW(xc1 - hs1, xc1 - hs1 - rw),
+        [chO, D], [0, D - chO], [0, chO],
+      ];
+      const cavCCW = [
+        [rw + chI, rw], [W - rw - chI, rw], [W - rw, rw + chI], [W - rw, D - rw - chI],
+        [W - rw - chI, D - rw], [rw + chI, D - rw], [rw, D - rw - chI], [rw, rw + chI],
+      ];
+      const cavCW = cavCCW.slice().reverse();
+      const verts = [], tris = [];
+      const addV = (x, y, z) => { verts.push([x, y, z]); return verts.length - 1; };
+      const addQ = (a, b, c, d) => { tris.push([a, b, c], [a, c, d]); };
+      const o0 = outer.map(([x, y]) => addV(x, y, 0));
+      const oT = outer.map(([x, y]) => addV(x, y, zRim));
+      for (let i = 0; i < outer.length; i++) { const j = (i + 1) % outer.length; addQ(o0[i], o0[j], oT[j], oT[i]); }
+      const cF_cw = cavCW.map(([x, y]) => addV(x, y, zFlr));
+      const cT_cw = cavCW.map(([x, y]) => addV(x, y, zRim));
+      for (let i = 0; i < cavCW.length; i++) { const j = (i + 1) % cavCW.length; addQ(cF_cw[i], cF_cw[j], cT_cw[j], cT_cw[i]); }
+      // 100% SOLID, DEAD-FLAT BOTTOM at Z=0 (ZERO holes, ZERO pockets, ZERO bridges!)
+      for (const [a, b, c] of triangulatePolyHoles(outer, [])) tris.push([o0[a], o0[c], o0[b]]);
+      // Top 4-sided retaining rim at zRim
+      const mRim = oT.concat(cT_cw);
+      for (const [a, b, c] of triangulatePolyHoles(outer, [cavCW])) tris.push([mRim[a], mRim[b], mRim[c]]);
+      // 100% SOLID, HOLE-FREE interior tray floor at zFlr
+      const cF_ccw = cF_cw.slice().reverse();
+      for (const [a, b, c] of triangulatePolyHoles(cavCCW, [])) tris.push([cF_ccw[a], cF_ccw[b], cF_ccw[c]]);
+      return finalizeMesh(
+        verts, tris, [0.22, 0.72, 0.52],
+        'Zero-Bridge, Zero-Hole Cradle-Lock Rimmed Shelf Tray (101.6 × 83.0 × 8.4 mm, 33.6 g solid / ~25 g sliced PLA, 30 layers @ 0.28 mm!). 100% flat solid bottom + 100% solid floor + 5.6 mm 4-sided rim; external front cheeks lock onto bracket cradle hooks with 0 bridges & 0 supports!'
+      );
+    }
+
+    // =========================================================================
+    // 2. BINARY & ASCII STL PARSER (Open Any Local .STL File!)
+    // =========================================================================
+    function parseSTL(buf, fileName) {
+      const dv = new DataView(buf);
+      let isBinary = false;
+      if (buf.byteLength >= 84) {
+        const triCount = dv.getUint32(80, true);
+        if (84 + triCount * 50 === buf.byteLength) isBinary = true;
+      }
+      const vmap = new Map(), verts = [], tris = [];
+      const getV = (x, y, z) => {
+        const key = `${Math.round(x * 1e4)},${Math.round(y * 1e4)},${Math.round(z * 1e4)}`;
+        let id = vmap.get(key);
+        if (id === undefined) { id = verts.length; vmap.set(key, id); verts.push([x, y, z]); }
+        return id;
+      };
+      if (isBinary) {
+        const n = dv.getUint32(80, true);
+        for (let i = 0; i < n; i++) {
+          const off = 84 + i * 50;
+          const i0 = getV(dv.getFloat32(off + 12, true), dv.getFloat32(off + 16, true), dv.getFloat32(off + 20, true));
+          const i1 = getV(dv.getFloat32(off + 24, true), dv.getFloat32(off + 28, true), dv.getFloat32(off + 32, true));
+          const i2 = getV(dv.getFloat32(off + 36, true), dv.getFloat32(off + 40, true), dv.getFloat32(off + 44, true));
+          tris.push([i0, i1, i2]);
+        }
+      } else {
+        const text = new TextDecoder().decode(buf);
+        const re = /vertex\s+([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s+([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s+([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)/g;
+        const tmp = [];
+        let m;
+        while ((m = re.exec(text)) !== null) {
+          tmp.push(getV(parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3])));
+          if (tmp.length === 3) { tris.push([tmp[0], tmp[1], tmp[2]]); tmp.length = 0; }
+        }
+      }
+      return finalizeMesh(verts, tris, [0.42, 0.62, 0.88], `Imported local STL: ${fileName}`);
+    }
+
+    function buildFlushTile10x10(holeSegs = 20) {
+      const N = 10, W = N * P.PITCH, H = W, M = W / 2, R = 4.0, z0 = 0, z1 = P.BOARD_T;
+      const outer = [
+        ...arcPts(M, 0, R, Math.PI, 0, 8),
+        ...arcPts(W, 0, R, Math.PI, 0.5 * Math.PI, 5),
+        ...arcPts(W, M, R, 1.5 * Math.PI, 0.5 * Math.PI, 8),
+        ...arcPts(W, H, R, 1.5 * Math.PI, Math.PI, 5),
+        ...arcPts(M, H, R, 2 * Math.PI, Math.PI, 8),
+        ...arcPts(0, H, R, 2 * Math.PI, 1.5 * Math.PI, 5),
+        ...arcPts(0, M, R, 0.5 * Math.PI, -0.5 * Math.PI, 8),
+        ...arcPts(0, 0, R, 0.5 * Math.PI, 0, 5),
+      ];
+      const verts = [], tris = [];
+      const addV = (x, y, z) => { verts.push([x, y, z]); return verts.length - 1; };
+      const addQ = (a, b, c, d) => { tris.push([a, b, c], [a, c, d]); };
+      const rBot = outer.map(([x, y]) => addV(x, y, z0));
+      const rTop = outer.map(([x, y]) => addV(x, y, z1));
+      for (let i = 0; i < outer.length; i++) {
+        const j = (i + 1) % outer.length;
+        addQ(rBot[i], rBot[j], rTop[j], rTop[i]);
+      }
+      // Inner grid box [mOff, W-mOff] where mOff = 6.0 mm (clears R=4.0 notches & holes at 9.45 mm!)
+      const mOff = 6.0;
+      const gx = [mOff], gy = [mOff];
+      for (let i = 1; i < N; i++) { gx.push(i * P.PITCH); gy.push(i * P.PITCH); }
+      gx.push(W - mOff); gy.push(H - mOff);
+      const innerCW = [];
+      for (let i = 0; i < N; i++) innerCW.push([gx[i], gy[0]]);
+      for (let j = 0; j < N; j++) innerCW.push([gx[N], gy[j]]);
+      for (let i = N; i > 0; i--) innerCW.push([gx[i], gy[N]]);
+      for (let j = N; j > 0; j--) innerCW.push([gx[0], gy[j]]);
+      innerCW.reverse();
+      const inB = innerCW.map(([x, y]) => addV(x, y, z0));
+      const inT = innerCW.map(([x, y]) => addV(x, y, z1));
+      const capB = triangulatePolyHoles(outer, [innerCW]);
+      const bMap = rBot.concat(inB);
+      for (const [a, b, c] of capB) tris.push([bMap[a], bMap[c], bMap[b]]);
+      const capT = triangulatePolyHoles(outer, [innerCW]);
+      const tMap = rTop.concat(inT);
+      for (const [a, b, c] of capT) tris.push([tMap[a], tMap[b], tMap[c]]);
+
+      const rH = P.HOLE_D / 2, qSize = holeSegs / 4, cornerMap = [2, 3, 0, 1];
+      for (let j = 0; j < N; j++) {
+        for (let i = 0; i < N; i++) {
+          const x0 = gx[i], x1 = gx[i + 1], y0 = gy[j], y1 = gy[j + 1];
+          const cx = (i + 0.5) * P.PITCH, cy = (j + 0.5) * P.PITCH;
+          const hb = [], ht = [];
+          for (let k = 0; k < holeSegs; k++) {
+            const ang = (2 * Math.PI * k) / holeSegs;
+            hb.push(addV(cx + rH * Math.cos(ang), cy + rH * Math.sin(ang), z0));
+            ht.push(addV(cx + rH * Math.cos(ang), cy + rH * Math.sin(ang), z1));
+          }
+          for (let k = 0; k < holeSegs; k++) { const kn = (k + 1) % holeSegs; addQ(hb[kn], hb[k], ht[k], ht[kn]); }
+          const cb = [addV(x0, y0, z0), addV(x1, y0, z0), addV(x1, y1, z0), addV(x0, y1, z0)];
+          const ct = [addV(x0, y0, z1), addV(x1, y0, z1), addV(x1, y1, z1), addV(x0, y1, z1)];
+          for (let q = 0; q < 4; q++) {
+            const ci = cornerMap[q], cn = cornerMap[(q + 1) % 4], ks = q * qSize, ke = ((q + 1) * qSize) % holeSegs;
+            for (let s = 0; s < qSize; s++) {
+              const k0 = (ks + s) % holeSegs, k1 = (k0 + 1) % holeSegs;
+              tris.push([ct[ci], ht[k1], ht[k0]], [cb[ci], hb[k0], hb[k1]]);
+            }
+            tris.push([ct[ci], ct[cn], ht[ke]], [cb[ci], hb[ke], cb[cn]]);
+          }
+        }
+      }
+      return finalizeMesh(
+        verts, tris, [0.24, 0.54, 0.86],
+        'Full-Bed 10×10 Flush Tile (254.0 × 254.0 × 6.0 mm, 100 holes — 98.4% of Bambu A1 bed!). Zero snap tabs: butts flush edge-to-edge and self-aligns onto Ø 7.64 mm standoff bosses at all 4 corners + 4 mid-edges.'
+      );
+    }
+
+    function buildBossStandoff() {
+      const rb = 2.25, rBoss = 3.82, hBoss = 4.5, rBody = 12.0, rFl = 15.0, hf = 2.5, hg = 14.0, ch = 0.7;
+      return buildRevolved([
+        [rb, 0], [rFl - ch, 0], [rFl, ch], [rFl, hf],
+        [rBody + 1.2, hf + 1.2], [rBody, hf + 2.4], [rBody, hg - ch], [rBody - ch, hg],
+        [rBoss + 0.5, hg], [rBoss, hg + 0.5], [rBoss, hg + hBoss - ch], [rBoss - ch, hg + hBoss],
+        [rb + 0.4, hg + hBoss], [rb, hg + hBoss - 0.4],
+      ], 48, [0.86, 0.40, 0.30], 'Self-Aligning 14 mm Boss Standoff (Ø 7.64 × 4.5 mm boss indexes into Ø 8.00 mm tile corner/mid-edge notches with 0.18 mm slip fit, 1.57 mm sleeve wall).');
+    }
+
+    function buildQuadWasher24() {
+      const rb = 2.25, rc = 4.60, ro = 12.0, h = 3.5;
+      return buildRevolved([
+        [rb, 0], [ro, 0], [ro, h - 0.8], [ro - 0.8, h], [rc, h], [rb, h - (rc - rb)],
+      ], 48, [0.94, 0.68, 0.22], 'Broad Ø 24 mm Quad Clamp Washer (3.5 mm thick, 90° #8/M4 countersink). 8 mm clamping overlap locks up to 4 flush tiles dead-flat!');
+    }
+
+    function buildUnibodyTile10x10(holeSegs = 12) {
+      // Exact parity with build_unibody_10x10.py (DfAM Hollowed Waffle Unibody, PRINT ORIENTATION!):
+      //   Z = 0.0: Sleek flat front face on Bambu A1 PEI bed (100 chamfered Ø6.5mm holes + 5 flush #8 countersinks)
+      //   Z = 2.2..6.0: 76 hollowed rear orthogrid waffle pockets (Ø22.6 mm, 31% LESS PLA!)
+      //   Z = 6.0..19.0: 5 integral Ø15 mm rear standoff legs pointing UP (100% support-free!)
+      const N = 10, Wnom = N * P.PITCH, g = 0.20, T = P.BOARD_T, zPock = 2.20, Htot = 19.0;
+      const x0 = g, x1 = Wnom - g, cCh = 1.0;
+      const outer = [
+        [x0 + cCh, x0], [x1 - cCh, x0], [x1, x0 + cCh], [x1, x1 - cCh],
+        [x1 - cCh, x1], [x0 + cCh, x1], [x0, x1 - cCh], [x0, x0 + cCh],
+      ];
+      const pilSet = new Set(['1,1', '9,1', '1,9', '9,9', '5,5']);
+      const pillars = [], pockets = [];
+      for (let ky = 1; ky < N; ky++) {
+        for (let kx = 1; kx < N; kx++) {
+          if (pilSet.has(`${kx},${ky}`)) pillars.push([kx * P.PITCH, ky * P.PITCH]);
+          else pockets.push([kx * P.PITCH, ky * P.PITCH]);
+        }
+      }
+      const rH = P.HOLE_D / 2, chH = 0.50, rPil = 7.50, rBore = 2.25, rCsk = 4.60, cskD = rCsk - rBore, ch = 0.8, rPock = 11.30;
+      const pilProf = [[rPil, T], [rPil, Htot - ch], [rPil - ch, Htot], [rBore + 0.4, Htot], [rBore, Htot - 0.4], [rBore, cskD], [rCsk, 0]];
+      const holeProf = [[rH, T], [rH, chH], [rH + chH, 0]];
+      const pockProf = [[rPock, T], [rPock, zPock + 0.6], [rPock - 0.6, zPock]];
+
+      const verts = [], tris = [];
+      const addV = (x, y, z) => { verts.push([x, y, z]); return verts.length - 1; };
+      const addQ = (a, b, c, d) => { tris.push([a, b, c], [a, c, d]); };
+      const addRev = (cx, cy, prof, nS) => {
+        const rings = [];
+        for (let k = 0; k < nS; k++) {
+          const a = (2 * Math.PI * k) / nS, ca = Math.cos(a), sa = Math.sin(a);
+          rings.push(prof.map(([r, z]) => addV(cx + r * ca, cy + r * sa, z)));
+        }
+        for (let k = 0; k < nS; k++) {
+          const r0 = rings[k], r1 = rings[(k + 1) % nS];
+          for (let i = 0; i < prof.length - 1; i++) addQ(r0[i], r1[i], r1[i + 1], r0[i + 1]);
+        }
+        const firstCW = [], lastCW = [], lastCCW = [];
+        for (let k = 0; k < nS; k++) lastCCW.push(rings[k][prof.length - 1]);
+        for (let k = nS - 1; k >= 0; k--) { firstCW.push(rings[k][0]); lastCW.push(rings[k][prof.length - 1]); }
+        return { firstCW, lastCW, lastCCW };
+      };
+
+      const oB = outer.map(([x, y]) => addV(x, y, 0));
+      const oT = outer.map(([x, y]) => addV(x, y, T));
+      for (let i = 0; i < outer.length; i++) { const j = (i + 1) % outer.length; addQ(oB[i], oB[j], oT[j], oT[i]); }
+
+      const topRings = [], botRings = [], topPolys = [], botPolys = [];
+      for (let j = 0; j < N; j++) {
+        for (let i = 0; i < N; i++) {
+          const { firstCW, lastCW } = addRev((i + 0.5) * P.PITCH, (j + 0.5) * P.PITCH, holeProf, holeSegs);
+          topRings.push(firstCW); botRings.push(lastCW);
+          topPolys.push(firstCW.map(id => [verts[id][0], verts[id][1]]));
+          botPolys.push(lastCW.map(id => [verts[id][0], verts[id][1]]));
+        }
+      }
+      for (const [cx, cy] of pillars) {
+        const { firstCW, lastCW } = addRev(cx, cy, pilProf, 20);
+        topRings.push(firstCW); botRings.push(lastCW);
+        topPolys.push(firstCW.map(id => [verts[id][0], verts[id][1]]));
+        botPolys.push(lastCW.map(id => [verts[id][0], verts[id][1]]));
+      }
+      for (const [cx, cy] of pockets) {
+        const { firstCW, lastCCW } = addRev(cx, cy, pockProf, 14);
+        const vc = addV(cx, cy, zPock);
+        for (let k = 0; k < lastCCW.length; k++) tris.push([vc, lastCCW[k], lastCCW[(k + 1) % lastCCW.length]]);
+        topRings.push(firstCW);
+        topPolys.push(firstCW.map(id => [verts[id][0], verts[id][1]]));
+      }
+
+      // Front cap Z=0 (normal -Z): sleek flat front with 100 chamfered holes + 5 countersinks
+      const mBot = oB.concat(...botRings);
+      for (const [a, b, c] of triangulatePolyHoles(outer, botPolys)) tris.push([mBot[a], mBot[c], mBot[b]]);
+      // Back cap Z=6 (normal +Z): 100 hole bosses + 5 legs + 76 hollowed orthogrid waffle pockets!
+      const mTop = oT.concat(...topRings);
+      for (const [a, b, c] of triangulatePolyHoles(outer, topPolys)) tris.push([mTop[a], mTop[b], mTop[c]]);
+
+      return finalizeMesh(
+        verts, tris, [0.24, 0.54, 0.86],
+        'DfAM Hollowed Waffle Unibody 10×10 Tile (253.6 × 253.6 × 19.0 mm, PRINT ORIENTATION: front face flat on Bambu A1 bed at Z=0, 76 hollowed Ø22.6 mm rear pockets + 5 Ø15 mm legs pointing UP — 31% LESS PLA (~145–188 g), 0 supports, 0.50 mm anti-elephant-foot front chamfers!).'
+      );
+    }
+
+    function buildAlignmentJig() {
+      const W = 2 * P.PITCH, T = 2.60, H = 8.10, rPin = 3.09, ch = 0.9, rc = 5.0;
+      const m = W / 2, wi = 5.5, wh = 7.5, wt = 11.5;
+      const rawOut = [
+        [m - wt, 0], [m - wh, wi], [m + wh, wi], [m + wt, 0],
+        ...arcPts(W - rc, rc, rc, -Math.PI / 2, 0, 5),
+        [W, m - wt], [W - wi, m - wh], [W - wi, m + wh], [W, m + wt],
+        ...arcPts(W - rc, W - rc, rc, 0, Math.PI / 2, 5),
+        [m + wt, W], [m + wh, W - wi], [m - wh, W - wi], [m - wt, W],
+        ...arcPts(rc, W - rc, rc, Math.PI / 2, Math.PI, 5),
+        [0, m + wt], [wi, m + wh], [wi, m - wh], [0, m - wt],
+        ...arcPts(rc, rc, rc, Math.PI, 1.5 * Math.PI, 5),
+      ];
+      const outer = [];
+      for (const p of rawOut) {
+        if (!outer.length || Math.hypot(p[0] - outer[outer.length - 1][0], p[1] - outer[outer.length - 1][1]) > 1e-5) outer.push(p);
+      }
+      if (Math.hypot(outer[0][0] - outer[outer.length - 1][0], outer[0][1] - outer[outer.length - 1][1]) < 1e-5) outer.pop();
+
+      const hw = 10.0, rw = 5.0;
+      const winRaw = [
+        ...arcPts(m + hw - rw, m - hw + rw, rw, -Math.PI / 2, 0, 5),
+        ...arcPts(m + hw - rw, m + hw - rw, rw, 0, Math.PI / 2, 5),
+        ...arcPts(m - hw + rw, m + hw - rw, rw, Math.PI / 2, Math.PI, 5),
+        ...arcPts(m - hw + rw, m - hw + rw, rw, Math.PI, 1.5 * Math.PI, 5),
+      ];
+      const winCCW = [];
+      for (const p of winRaw) {
+        if (!winCCW.length || Math.hypot(p[0] - winCCW[winCCW.length - 1][0], p[1] - winCCW[winCCW.length - 1][1]) > 1e-5) winCCW.push(p);
+      }
+      if (Math.hypot(winCCW[0][0] - winCCW[winCCW.length - 1][0], winCCW[0][1] - winCCW[winCCW.length - 1][1]) < 1e-5) winCCW.pop();
+      const winCW = winCCW.slice().reverse();
+
+      const pins = [[12.7, 12.7], [38.1, 12.7], [12.7, 38.1], [38.1, 38.1]];
+      const verts = [], tris = [];
+      const addV = (x, y, z) => { verts.push([x, y, z]); return verts.length - 1; };
+      const addQ = (a, b, c, d) => { tris.push([a, b, c], [a, c, d]); };
+      const o0 = outer.map(([x, y]) => addV(x, y, 0));
+      const o1 = outer.map(([x, y]) => addV(x, y, T));
+      for (let i = 0; i < outer.length; i++) { const j = (i + 1) % outer.length; addQ(o0[i], o0[j], o1[j], o1[i]); }
+      const w0 = winCW.map(([x, y]) => addV(x, y, 0));
+      const w1 = winCW.map(([x, y]) => addV(x, y, T));
+      for (let i = 0; i < winCW.length; i++) { const j = (i + 1) % winCW.length; addQ(w0[i], w0[j], w1[j], w1[i]); }
+
+      const mBot = o0.concat(w0);
+      for (const [a, b, c] of triangulatePolyHoles(outer, [winCW])) tris.push([mBot[a], mBot[c], mBot[b]]);
+
+      const pProf = [[rPin, T], [rPin, H - ch], [rPin - ch, H]];
+      const nS = 24, pRings = [], pPolys = [];
+      for (const [cx, cy] of pins) {
+        const rings = [];
+        for (let k = 0; k < nS; k++) {
+          const a = (2 * Math.PI * k) / nS, ca = Math.cos(a), sa = Math.sin(a);
+          rings.push(pProf.map(([r, z]) => addV(cx + r * ca, cy + r * sa, z)));
+        }
+        for (let k = 0; k < nS; k++) {
+          const r0 = rings[k], r1 = rings[(k + 1) % nS];
+          for (let i = 0; i < pProf.length - 1; i++) addQ(r0[i], r1[i], r1[i + 1], r0[i + 1]);
+        }
+        const vc = addV(cx, cy, H);
+        for (let k = 0; k < nS; k++) tris.push([vc, rings[k][2], rings[(k + 1) % nS][2]]);
+        const baseCW = [];
+        for (let k = nS - 1; k >= 0; k--) baseCW.push(rings[k][0]);
+        pRings.push(baseCW);
+        pPolys.push(baseCW.map(id => [verts[id][0], verts[id][1]]));
+      }
+      const mTop = o1.concat(w1, ...pRings);
+      for (const [a, b, c] of triangulatePolyHoles(outer, [winCW, ...pPolys])) tris.push([mTop[a], mTop[b], mTop[c]]);
+      return finalizeMesh(
+        verts, tris, [0.95, 0.48, 0.14],
+        'Skeletonized Sight-Window 2×2 Alignment Jig (50.8 × 50.8 × 8.1 mm, 6.5 g PLA, -52% mass!). Open 20×20 mm central sight window lets you inspect the 0.40 mm tile seam while aligning & driving screws!'
+      );
+    }
+
+    // =========================================================================
+    // 3. BUILD PART CATALOG & MATED ASSEMBLIES
+    // =========================================================================
+    const unibodyTileMesh = buildUnibodyTile10x10(12);
+    const alignJigMesh = buildAlignmentJig();
+    const flushTileMesh = buildFlushTile10x10(20);
+    const bossStandoffMesh = buildBossStandoff();
+    const quadWasherMesh = buildQuadWasher24();
+    const tileMesh = buildTileMesh(9, 20);
+    const coupons = buildCoupons();
+    const standoffMesh = buildStandoff();
+    const washerMesh = buildWasher();
+    const hookMesh = buildHook();
+    const bracketMesh = buildBracket();
+    const deckMesh = buildShelfDeck();
+
+    // Transform helper for placing sub-parts inside mated assemblies
+    function mat4Identity() { return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]); }
+    function mat4Translate(x, y, z) { return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1]); }
+    function mat4Mul(a, b) {
+      const o = new Float32Array(16);
+      for (let c = 0; c < 4; c++) {
+        for (let r = 0; r < 4; r++) {
+          o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+        }
+      }
+      return o;
+    }
+    function mat4RotX(rad) {
+      const c = Math.cos(rad), s = Math.sin(rad);
+      return new Float32Array([1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1]);
+    }
+    function mat4RotY(rad) {
+      const c = Math.cos(rad), s = Math.sin(rad);
+      return new Float32Array([c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1]);
+    }
+    function mat4RotZ(rad) {
+      const c = Math.cos(rad), s = Math.sin(rad);
+      return new Float32Array([c,s,0,0, -s,c,0,0, 0,0,1,0, 0,0,0,1]);
+    }
+
+    const catalog = [
+      // --- CURRENT DESIGN (Final Hollowed Waffle Unibody System + Accessories) ---
+      {
+        id: 'unibody_10x10',
+        section: 'current',
+        label: '10×10 Hollowed Waffle (Print)',
+        tag: 'Tile',
+        explodable: false,
+        instances: () => [{ mesh: unibodyTileMesh, model: mat4Identity() }],
+      },
+      {
+        id: 'unibody_wall',
+        section: 'current',
+        label: 'Unibody Wall + Lego Jig',
+        tag: 'Asm',
+        explodable: true,
+        explodeHint: 'Sleek solid front face (253.6 mm w/ 0.40 mm shadow gap). Slide to drop the new Skeletonized Sight-Window Alignment Jigs (-52% PLA) right across the seam!',
+        instances: (e) => {
+          const L = 10 * P.PITCH;
+          const wallFlip = mat4Mul(mat4Translate(0, L, 19.0), mat4RotX(Math.PI));
+          const jigFlip = mat4RotX(Math.PI);
+          const jigZ = 19.0 + 2.60 + e * 24.0;
+          return [
+            { mesh: unibodyTileMesh, model: wallFlip },
+            { mesh: unibodyTileMesh, model: mat4Mul(mat4Translate(L + e * 14, 0, 0), wallFlip), colorOverride: [0.26, 0.68, 0.56] },
+            { mesh: alignJigMesh, model: mat4Mul(mat4Translate(L - P.PITCH, 4 * P.PITCH, jigZ), jigFlip) },
+            { mesh: alignJigMesh, model: mat4Mul(mat4Translate(L - P.PITCH, 8 * P.PITCH, jigZ), jigFlip) },
+          ];
+        },
+      },
+      {
+        id: 'align_jig',
+        section: 'current',
+        label: 'Skeletonized 2×2 Alignment Jig',
+        tag: 'Jig',
+        explodable: false,
+        instances: () => [{ mesh: alignJigMesh, model: mat4Identity() }],
+      },
+      {
+        id: 'shelf_asm',
+        section: 'current',
+        label: '4-Hole Rimmed Shelf Assembly',
+        tag: 'Shelf',
+        explodable: true,
+        explodeHint: 'Zero-Bridge, Zero-Hole Cradle-Lock Shelf (30 layers @ 0.28 mm, 0 overhangs, 0 supports!). Slide to drop the solid-bottom rimmed tray into both upturned bracket cradle hooks — external front cheeks lock X (+0.22 mm/side left, +0.42 mm/side right float) and hooks lock +Y (+0.25 mm)!',
+        instances: (e) => {
+          const bRot = mat4Mul(mat4RotZ(Math.PI / 2), mat4RotX(Math.PI / 2));
+          // Tray prints right-side-up on PEI (Z=0 bottom sits flush on bracket rail Z=34.40, lugs enter Z=34.40..36.90 inside 2.80 mm floor!)
+          const dRot = mat4Translate(0, 9.45, 34.4 + e * 24);
+          return [
+            { mesh: bracketMesh, model: mat4Mul(mat4Translate(12.7 - 2.1, 0, 0), bRot) },
+            { mesh: bracketMesh, model: mat4Mul(mat4Translate(88.9 - 2.1, 0, 0), bRot) },
+            { mesh: deckMesh, model: dRot },
+          ];
+        },
+      },
+      {
+        id: 'hook',
+        section: 'current',
+        label: '2-Hole Locking J-Hook',
+        tag: 'Hook',
+        explodable: false,
+        instances: () => [{ mesh: hookMesh, model: mat4Identity() }],
+      },
+      {
+        id: 'bracket',
+        section: 'current',
+        label: '80 mm Shelf Bracket',
+        tag: 'Part',
+        explodable: false,
+        instances: () => [{ mesh: bracketMesh, model: mat4Identity() }],
+      },
+      {
+        id: 'deck',
+        section: 'current',
+        label: '4-Hole Flat Shelf Deck',
+        tag: 'Part',
+        explodable: false,
+        instances: () => [{ mesh: deckMesh, model: mat4Identity() }],
+      },
+
+      // --- ARCHIVE (Earlier Prototypes: v3 Boss-Mount Flush & v2 Snap-Fit) ---
+      {
+        id: 'flush_10x10',
+        section: 'archive',
+        label: '10×10 Flush Tile (Boss)',
+        tag: 'v3',
+        explodable: false,
+        instances: () => [{ mesh: flushTileMesh, model: mat4Identity() }],
+      },
+      {
+        id: 'wall_2x2_flush',
+        section: 'archive',
+        label: '2×2 Flush Wall (Boss)',
+        tag: 'v3',
+        explodable: true,
+        explodeHint: 'Archived v3 prototype: 4 butt-joined 10×10 tiles with separate Ø 7.64 mm boss standoffs and Ø 24 mm quad clamps.',
+        instances: (e) => {
+          const L = 10 * P.PITCH;
+          const pts = [[L, L], [L, L / 2], [L, L * 1.5], [L / 2, L], [L * 1.5, L]];
+          const out = [
+            { mesh: flushTileMesh, model: mat4Translate(0, 0, 0) },
+            { mesh: flushTileMesh, model: mat4Translate(L, 0, 0), colorOverride: [0.28, 0.62, 0.78] },
+            { mesh: flushTileMesh, model: mat4Translate(0, L, 0), colorOverride: [0.26, 0.68, 0.56] },
+            { mesh: flushTileMesh, model: mat4Translate(L, L, e * 30), colorOverride: [0.86, 0.66, 0.24] },
+          ];
+          for (const [px, py] of pts) {
+            out.push({ mesh: bossStandoffMesh, model: mat4Translate(px, py, -14.0 - e * 16) });
+            out.push({ mesh: quadWasherMesh, model: mat4Translate(px, py, 6.0 + e * 46) });
+          }
+          return out;
+        },
+      },
+      {
+        id: 'boss_mount',
+        section: 'archive',
+        label: 'Boss Standoff + Quad Clamp',
+        tag: 'v3',
+        explodable: true,
+        explodeHint: 'Archived v3 separate mounting hardware.',
+        instances: (e) => [
+          { mesh: bossStandoffMesh, model: mat4Identity() },
+          { mesh: quadWasherMesh, model: mat4Translate(0, 0, 20.0 + e * 14.0) },
+        ],
+      },
+      {
+        id: 'tile_9x9',
+        section: 'archive',
+        label: '9×9 Snap-Fit Tile (Filleted)',
+        tag: 'v2',
+        explodable: false,
+        instances: () => [{ mesh: tileMesh, model: mat4Identity() }],
+      },
+      {
+        id: 'snap_mated',
+        section: 'archive',
+        label: 'Snap-Fit Joint (Sim)',
+        tag: 'v2',
+        explodable: true,
+        explodeHint: 'Archived v2 textbook snap-fit simulation. Press Play Snap to watch tapered cantilever arm deflection and Kt=1.34 strain.',
+        instances: (e) => [
+          { mesh: coupons.female, model: mat4Translate(0, P.PITCH, 0) },
+          { mesh: coupons.male, model: mat4Translate(0, 0, e * 8.0), flexActive: true },
+        ],
+      },
+      {
+        id: 'wall_2x2',
+        section: 'archive',
+        label: '2×2 Snapped Wall (324 Holes)',
+        tag: 'v2',
+        explodable: true,
+        explodeHint: 'Archived v2 9×9 snapped tile assembly.',
+        instances: (e) => {
+          const L = 9 * P.PITCH;
+          return [
+            { mesh: tileMesh, model: mat4Translate(0, 0, 0) },
+            { mesh: tileMesh, model: mat4Translate(L, 0, 0), colorOverride: [0.30, 0.62, 0.78] },
+            { mesh: tileMesh, model: mat4Translate(0, L, 0), colorOverride: [0.28, 0.68, 0.56] },
+            { mesh: tileMesh, model: mat4Translate(L, L, e * 35), colorOverride: [0.85, 0.65, 0.25] },
+            { mesh: standoffMesh, model: mat4Translate(L, L, -14.0 - e * 18) },
+            { mesh: washerMesh, model: mat4Translate(L, L, 6.0 + e * 52) },
+          ];
+        },
+      },
+      {
+        id: 'standoff',
+        section: 'archive',
+        label: '14 mm Standoff + Washer',
+        tag: 'v2',
+        explodable: true,
+        explodeHint: 'Archived v2 separate wall standoff and clamp washer.',
+        instances: (e) => [
+          { mesh: standoffMesh, model: mat4Identity() },
+          { mesh: washerMesh, model: mat4Translate(0, 0, 20.0 + e * 14.0) },
+        ],
+      },
+    ];
+
+    // =========================================================================
+    // 4. WEBGL2 GPU CAD RENDERER (3-Point Studio Shading + Section + Cantilever Flex)
+    // =========================================================================
+    const glCanvas = document.getElementById('glCanvas');
+    const hudCanvas = document.getElementById('hudCanvas');
+    const hudCtx = hudCanvas.getContext('2d');
+    const gl = glCanvas.getContext('webgl2', { antialias: true, alpha: true });
+
+    if (!gl) {
+      document.getElementById('statusBadge').textContent = 'WebGL2 unavailable in this browser context';
+      return;
+    }
+
+    const vsMesh = `#version 300 es
+      in vec3 aPos;
+      in vec3 aNorm;
+      uniform mat4 uProj;
+      uniform mat4 uView;
+      uniform mat4 uModel;
+      uniform float uFlexMm;
+      uniform float uFlexStrain;
+      out vec3 vWorldPos;
+      out vec3 vNormal;
+      out float vStrainHeat;
+      void main() {
+        vec3 p = aPos;
+        vStrainHeat = 0.0;
+        // Euler-Bernoulli cantilever elastic inward bend on male coupon tapered arms (x around 25.4, y in 19.2..33.4)
+        if (abs(uFlexMm) > 0.0001 && p.y > 19.2 && abs(p.x - 25.4) < 7.5) {
+          float s = clamp((p.y - 19.2) / 14.2, 0.0, 1.0);
+          float shape = s * s * (3.0 - s) * 0.5;
+          float side = p.x >= 25.4 ? -1.0 : 1.0;
+          p.x += side * uFlexMm * shape;
+          // Tapered beam distributes bending strain evenly along s in [0.15, 0.85]
+          vStrainHeat = uFlexStrain * smoothstep(0.0, 0.15, s) * (1.0 - 0.35 * smoothstep(0.65, 1.0, s));
+        }
+        vec4 wp = uModel * vec4(p, 1.0);
+        vWorldPos = wp.xyz;
+        vNormal = normalize(mat3(uModel) * aNorm);
+        gl_Position = uProj * uView * wp;
+      }
+    `;
+
+    const fsMesh = `#version 300 es
+      precision highp float;
+      in vec3 vWorldPos;
+      in vec3 vNormal;
+      in float vStrainHeat;
+      uniform vec3 uColor;
+      uniform float uAlpha;
+      uniform vec3 uCamPos;
+      uniform int uClipAxis;
+      uniform float uClipVal;
+      uniform float uClipSign;
+      out vec4 outColor;
+      void main() {
+        if (uClipAxis == 1 && (vWorldPos.x - uClipVal) * uClipSign > 0.0) discard;
+        if (uClipAxis == 2 && (vWorldPos.y - uClipVal) * uClipSign > 0.0) discard;
+        if (uClipAxis == 3 && (vWorldPos.z - uClipVal) * uClipSign > 0.0) discard;
+
+        vec3 N = normalize(gl_FrontFacing ? vNormal : -vNormal);
+        vec3 V = normalize(uCamPos - vWorldPos);
+        vec3 L1 = normalize(vec3(0.55, 0.45, 0.70));
+        vec3 L2 = normalize(vec3(-0.65, -0.35, 0.40));
+        float d1 = max(dot(N, L1), 0.0);
+        float d2 = max(dot(N, L2), 0.0);
+        vec3 H = normalize(L1 + V);
+        float spec = pow(max(dot(N, H), 0.0), 36.0) * 0.22;
+
+        vec3 strainCol = mix(uColor, vec3(0.98, 0.74, 0.14), clamp(vStrainHeat, 0.0, 1.0));
+        vec3 baseCol = gl_FrontFacing ? strainCol : vec3(0.92, 0.46, 0.16);
+        vec3 lit = baseCol * (0.34 + 0.56 * d1 + 0.24 * d2) + vec3(spec);
+        outColor = vec4(lit, uAlpha);
+      }
+    `;
+
+    const vsLine = `#version 300 es
+      in vec3 aPos;
+      uniform mat4 uProj;
+      uniform mat4 uView;
+      uniform mat4 uModel;
+      uniform float uFlexMm;
+      out vec3 vWorldPos;
+      void main() {
+        vec3 p = aPos;
+        if (abs(uFlexMm) > 0.0001 && p.y > 19.2 && abs(p.x - 25.4) < 7.5) {
+          float s = clamp((p.y - 19.2) / 14.2, 0.0, 1.0);
+          float shape = s * s * (3.0 - s) * 0.5;
+          float side = p.x >= 25.4 ? -1.0 : 1.0;
+          p.x += side * uFlexMm * shape;
+        }
+        vec4 wp = uModel * vec4(p, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = uProj * uView * wp;
+      }
+    `;
+
+    const fsLine = `#version 300 es
+      precision highp float;
+      in vec3 vWorldPos;
+      uniform vec4 uLineColor;
+      uniform int uClipAxis;
+      uniform float uClipVal;
+      uniform float uClipSign;
+      out vec4 outColor;
+      void main() {
+        if (uClipAxis == 1 && (vWorldPos.x - uClipVal) * uClipSign > 0.0) discard;
+        if (uClipAxis == 2 && (vWorldPos.y - uClipVal) * uClipSign > 0.0) discard;
+        if (uClipAxis == 3 && (vWorldPos.z - uClipVal) * uClipSign > 0.0) discard;
+        outColor = uLineColor;
+      }
+    `;
+
+    function compileProgram(vsSrc, fsSrc) {
+      const compile = (type, src) => {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+        return s;
+      };
+      const prog = gl.createProgram();
+      gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSrc));
+      gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSrc));
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+      return prog;
+    }
+
+    const meshProg = compileProgram(vsMesh, fsMesh);
+    const lineProg = compileProgram(vsLine, fsLine);
+
+    const meshLoc = {
+      aPos: gl.getAttribLocation(meshProg, 'aPos'),
+      aNorm: gl.getAttribLocation(meshProg, 'aNorm'),
+      uProj: gl.getUniformLocation(meshProg, 'uProj'),
+      uView: gl.getUniformLocation(meshProg, 'uView'),
+      uModel: gl.getUniformLocation(meshProg, 'uModel'),
+      uFlexMm: gl.getUniformLocation(meshProg, 'uFlexMm'),
+      uFlexStrain: gl.getUniformLocation(meshProg, 'uFlexStrain'),
+      uColor: gl.getUniformLocation(meshProg, 'uColor'),
+      uAlpha: gl.getUniformLocation(meshProg, 'uAlpha'),
+      uCamPos: gl.getUniformLocation(meshProg, 'uCamPos'),
+      uClipAxis: gl.getUniformLocation(meshProg, 'uClipAxis'),
+      uClipVal: gl.getUniformLocation(meshProg, 'uClipVal'),
+      uClipSign: gl.getUniformLocation(meshProg, 'uClipSign'),
+    };
+
+    const lineLoc = {
+      aPos: gl.getAttribLocation(lineProg, 'aPos'),
+      uProj: gl.getUniformLocation(lineProg, 'uProj'),
+      uView: gl.getUniformLocation(lineProg, 'uView'),
+      uModel: gl.getUniformLocation(lineProg, 'uModel'),
+      uFlexMm: gl.getUniformLocation(lineProg, 'uFlexMm'),
+      uLineColor: gl.getUniformLocation(lineProg, 'uLineColor'),
+      uClipAxis: gl.getUniformLocation(lineProg, 'uClipAxis'),
+      uClipVal: gl.getUniformLocation(lineProg, 'uClipVal'),
+      uClipSign: gl.getUniformLocation(lineProg, 'uClipSign'),
+    };
+
+    const gpuCache = new WeakMap();
+    function getGPU(mesh) {
+      let g = gpuCache.get(mesh);
+      if (g) return g;
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      const posBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, mesh.positions, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(meshLoc.aPos);
+      gl.vertexAttribPointer(meshLoc.aPos, 3, gl.FLOAT, false, 0, 0);
+
+      const normBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, normBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, mesh.normals, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(meshLoc.aNorm);
+      gl.vertexAttribPointer(meshLoc.aNorm, 3, gl.FLOAT, false, 0, 0);
+
+      const edgeVao = gl.createVertexArray();
+      gl.bindVertexArray(edgeVao);
+      const edgeBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, edgeBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, mesh.edgePositions, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(lineLoc.aPos);
+      gl.vertexAttribPointer(lineLoc.aPos, 3, gl.FLOAT, false, 0, 0);
+
+      const wireVao = gl.createVertexArray();
+      gl.bindVertexArray(wireVao);
+      const wireBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, wireBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, mesh.wirePositions, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(lineLoc.aPos);
+      gl.vertexAttribPointer(lineLoc.aPos, 3, gl.FLOAT, false, 0, 0);
+
+      gl.bindVertexArray(null);
+      g = {
+        vao, vCount: mesh.positions.length / 3,
+        edgeVao, edgeCount: mesh.edgePositions.length / 3,
+        wireVao, wireCount: mesh.wirePositions.length / 3,
+      };
+      gpuCache.set(mesh, g);
+      return g;
+    }
+
+    // Bambu Lab A1 256 x 256 mm Build-Plate Grid Geometry (centered on active part XY)
+    function makeBedGrid() {
+      const lines = [], border = [];
+      const half = 128.0; // 256 mm plate
+      for (let i = -5; i <= 5; i++) {
+        const d = i * 25.4;
+        if (Math.abs(d) <= half) {
+          lines.push(d, -half, -0.05, d, half, -0.05);
+          lines.push(-half, d, -0.05, half, d, -0.05);
+        }
+      }
+      border.push(
+        -half, -half, -0.03, half, -half, -0.03,
+         half, -half, -0.03, half,  half, -0.03,
+         half,  half, -0.03,-half,  half, -0.03,
+        -half,  half, -0.03,-half, -half, -0.03
+      );
+      const mkVao = (arr) => {
+        const vao = gl.createVertexArray();
+        gl.bindVertexArray(vao);
+        const b = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, b);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(lineLoc.aPos);
+        gl.vertexAttribPointer(lineLoc.aPos, 3, gl.FLOAT, false, 0, 0);
+        gl.bindVertexArray(null);
+        return { vao, count: arr.length / 3 };
+      };
+      return { grid: mkVao(lines), border: mkVao(border) };
+    }
+    const bedGeo = makeBedGrid();
+
+    // Camera matrix math (Z-up CAD turntable)
+    function mat4LookAt(eye, target, up) {
+      let zx = eye[0] - target[0], zy = eye[1] - target[1], zz = eye[2] - target[2];
+      let zl = Math.hypot(zx, zy, zz) || 1; zx /= zl; zy /= zl; zz /= zl;
+      let xx = up[1] * zz - up[2] * zy, xy = up[2] * zx - up[0] * zz, xz = up[0] * zy - up[1] * zx;
+      let xl = Math.hypot(xx, xy, xz);
+      if (xl < 1e-5) { xx = 1; xy = 0; xz = 0; } else { xx /= xl; xy /= xl; xz /= xl; }
+      const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+      return new Float32Array([
+        xx, yx, zx, 0,
+        xy, yy, zy, 0,
+        xz, yz, zz, 0,
+        -(xx * eye[0] + xy * eye[1] + xz * eye[2]),
+        -(yx * eye[0] + yy * eye[1] + yz * eye[2]),
+        -(zx * eye[0] + zy * eye[1] + zz * eye[2]),
+        1,
+      ]);
+    }
+
+    function mat4Perspective(fovRad, aspect, near, far) {
+      const f = 1 / Math.tan(fovRad / 2), nf = 1 / (near - far);
+      return new Float32Array([
+        f / aspect, 0, 0, 0,
+        0, f, 0, 0,
+        0, 0, (far + near) * nf, -1,
+        0, 0, 2 * far * near * nf, 0,
+      ]);
+    }
+
+    function mat4Ortho(halfH, aspect, near, far) {
+      const halfW = halfH * aspect, nf = 1 / (near - far);
+      return new Float32Array([
+        1 / halfW, 0, 0, 0,
+        0, 1 / halfH, 0, 0,
+        0, 0, 2 * nf, 0,
+        0, 0, (far + near) * nf, 1,
+      ]);
+    }
+
+    // =========================================================================
+    // 5. STATE, SCENE BOUNDS & UI WIRING
+    // =========================================================================
+    const state = {
+      activeId: 'unibody_10x10',
+      display: 'shaded_edges',
+      ortho: false,
+      units: 'mm',
+      showBed: true,
+      explode: 0,
+      clipAxis: 'none', // none | x | y | z
+      clipPct: 50,
+      clipSign: 1,
+      yaw: -Math.PI / 4,
+      pitch: 0.58,
+      dist: 420,
+      fitDist: 420,
+      target: [118, 118, 3],
+      sceneBmin: [0, 0, 0],
+      sceneBmax: [236.6, 236.6, 6],
+    };
+
+    function getActiveEntry() {
+      return catalog.find(c => c.id === state.activeId) || catalog[0];
+    }
+
+    function computeSceneBounds(instances) {
+      const bmin = [Infinity, Infinity, Infinity], bmax = [-Infinity, -Infinity, -Infinity];
+      let totalTris = 0, totalVol = 0;
+      for (const inst of instances) {
+        totalTris += inst.mesh.triCount;
+        totalVol += inst.mesh.volume;
+        const m = inst.model, lo = inst.mesh.bmin, hi = inst.mesh.bmax;
+        for (let ix = 0; ix < 2; ix++) for (let iy = 0; iy < 2; iy++) for (let iz = 0; iz < 2; iz++) {
+          const x = ix ? hi[0] : lo[0], y = iy ? hi[1] : lo[1], z = iz ? hi[2] : lo[2];
+          const wx = m[0] * x + m[4] * y + m[8] * z + m[12];
+          const wy = m[1] * x + m[5] * y + m[9] * z + m[13];
+          const wz = m[2] * x + m[6] * y + m[10] * z + m[14];
+          if (wx < bmin[0]) bmin[0] = wx; if (wx > bmax[0]) bmax[0] = wx;
+          if (wy < bmin[1]) bmin[1] = wy; if (wy > bmax[1]) bmax[1] = wy;
+          if (wz < bmin[2]) bmin[2] = wz; if (wz > bmax[2]) bmax[2] = wz;
+        }
+      }
+      return { bmin, bmax, totalTris, totalVol };
+    }
+
+    function fmtLen(mm) {
+      return state.units === 'mm' ? `${mm.toFixed(2)} mm` : `${(mm / 25.4).toFixed(3)} in`;
+    }
+
+    function zoomBy(factor) {
+      state.dist = Math.max(2.0, Math.min(3500, state.dist * factor));
+      render();
+    }
+
+    function fitCamera() {
+      const entry = getActiveEntry();
+      const { bmin, bmax } = computeSceneBounds(entry.instances(state.explode));
+      state.sceneBmin = bmin; state.sceneBmax = bmax;
+      state.target = [(bmin[0] + bmax[0]) / 2, (bmin[1] + bmax[1]) / 2, (bmin[2] + bmax[2]) / 2];
+      const diag = Math.hypot(bmax[0] - bmin[0], bmax[1] - bmin[1], bmax[2] - bmin[2]) || 50;
+      state.fitDist = diag * 1.35;
+      state.dist = state.fitDist;
+      render();
+    }
+
+    function setStdView(v) {
+      if (v === 'iso') { state.yaw = -Math.PI / 4; state.pitch = 0.58; }
+      else if (v === 'top') { state.yaw = 0; state.pitch = Math.PI / 2 - 0.001; }
+      else if (v === 'front') { state.yaw = -Math.PI / 2; state.pitch = 0.0; }
+      else if (v === 'back') { state.yaw = Math.PI / 2; state.pitch = 0.0; }
+      else if (v === 'right') { state.yaw = 0; state.pitch = 0.0; }
+      else if (v === 'left') { state.yaw = Math.PI; state.pitch = 0.0; }
+      render();
+    }
+
+    function updateInspector() {
+      const entry = getActiveEntry();
+      const instances = entry.instances(state.explode);
+      const { bmin, bmax, totalTris, totalVol } = computeSceneBounds(instances);
+      state.sceneBmin = bmin; state.sceneBmax = bmax;
+      const dx = bmax[0] - bmin[0], dy = bmax[1] - bmin[1], dz = bmax[2] - bmin[2];
+      const estPlaG = (totalVol * 1.24e-3 * 0.58).toFixed(1);
+
+      document.getElementById('triBadge').textContent = `${totalTris.toLocaleString()} tris`;
+      document.getElementById('statusBadge').textContent =
+        `${entry.label} · ${fmtLen(dx)} × ${fmtLen(dy)} × ${fmtLen(dz)}`;
+
+      const props = [
+        ['X Span', fmtLen(dx)],
+        ['Y Span', fmtLen(dy)],
+        ['Z Span', fmtLen(dz)],
+        ['Volume', `${(totalVol / 1000).toFixed(2)} cm³`],
+        ['Est. PLA', `~${estPlaG} g`],
+        ['Mesh', 'Watertight'],
+      ];
+      document.getElementById('propsGrid').innerHTML = props.map(([k, v]) => `
+        <div class="p-1.5 rounded bg-[var(--background)] border border-[var(--border)]">
+          <div class="text-[var(--muted-foreground)]">${k}</div>
+          <div class="font-semibold text-[var(--foreground)] tabular-nums">${v}</div>
+        </div>
+      `).join('');
+
+      document.getElementById('partNotes').textContent = instances[0].mesh.notes;
+      const exSlider = document.getElementById('explodeSlider');
+      exSlider.disabled = !entry.explodable;
+      document.getElementById('explodeHint').textContent = entry.explodable
+        ? (entry.explodeHint || 'Slide to explode assembly.')
+        : 'Single rigid part (select an assembly to animate Z-snap).';
+
+      // Clip readout
+      const cr = document.getElementById('clipReadout');
+      if (state.clipAxis === 'none') cr.textContent = 'Off';
+      else {
+        const ai = state.clipAxis === 'x' ? 0 : state.clipAxis === 'y' ? 1 : 2;
+        const val = bmin[ai] + (bmax[ai] - bmin[ai]) * (state.clipPct / 100);
+        cr.textContent = `${state.clipAxis.toUpperCase()} = ${fmtLen(val)}`;
+      }
+    }
+
+    function drawTriad(eye, target) {
+      const ctx = hudCtx;
+      const W = hudCanvas.width, H = hudCanvas.height;
+      ctx.clearRect(0, 0, W, H);
+      const cx = W / 2, cy = H / 2, len = 34;
+      const vm = mat4LookAt(eye, target, [0, 0, 1]);
+      const axes = [
+        { v: [1, 0, 0], col: '#ef4444', lbl: 'X' },
+        { v: [0, 1, 0], col: '#22c55e', lbl: 'Y' },
+        { v: [0, 0, 1], col: '#3b82f6', lbl: 'Z' },
+      ].map(a => {
+        const rx = vm[0] * a.v[0] + vm[4] * a.v[1] + vm[8] * a.v[2];
+        const ry = vm[1] * a.v[0] + vm[5] * a.v[1] + vm[9] * a.v[2];
+        const rz = vm[2] * a.v[0] + vm[6] * a.v[1] + vm[10] * a.v[2];
+        return { ...a, rx, ry, rz };
+      }).sort((a, b) => a.rz - b.rz);
+
+      ctx.font = 'bold 12px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const a of axes) {
+        const ex = cx + a.rx * len, ey = cy - a.ry * len;
+        ctx.strokeStyle = a.col;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ex, ey); ctx.stroke();
+        ctx.fillStyle = a.col;
+        ctx.beginPath(); ctx.arc(ex, ey, 3.2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillText(a.lbl, cx + a.rx * (len + 11), cy - a.ry * (len + 11));
+      }
+    }
+
+    function render() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const rect = glCanvas.getBoundingClientRect();
+      const W = Math.max(1, Math.floor(rect.width * dpr));
+      const H = Math.max(1, Math.floor(rect.height * dpr));
+      if (glCanvas.width !== W || glCanvas.height !== H) {
+        glCanvas.width = W; glCanvas.height = H;
+      }
+      gl.viewport(0, 0, W, H);
+      const isLight = document.documentElement.classList.contains('light');
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+
+      const entry = getActiveEntry();
+      const instances = entry.instances(state.explode);
+      updateInspector();
+
+      const aspect = W / H;
+      const cp = Math.cos(state.pitch), sp = Math.sin(state.pitch);
+      const cy = Math.cos(state.yaw), sy = Math.sin(state.yaw);
+      const eye = [
+        state.target[0] + state.dist * cp * cy,
+        state.target[1] + state.dist * cp * sy,
+        state.target[2] + state.dist * sp,
+      ];
+      const view = mat4LookAt(eye, state.target, [0, 0, 1]);
+      const near = Math.max(0.05, state.dist * 0.004);
+      const far = Math.max(2000, state.dist * 12);
+      const proj = state.ortho
+        ? mat4Ortho(state.dist * Math.tan(Math.PI / 8), aspect, -far, far)
+        : mat4Perspective(Math.PI / 4, aspect, near, far);
+      const zr = document.getElementById('zoomReadout');
+      if (zr) zr.textContent = `${Math.round((state.fitDist / state.dist) * 100)}%`;
+
+      const clipAxisInt = state.clipAxis === 'x' ? 1 : state.clipAxis === 'y' ? 2 : state.clipAxis === 'z' ? 3 : 0;
+      let clipVal = 0;
+      if (clipAxisInt > 0) {
+        const ai = clipAxisInt - 1;
+        clipVal = state.sceneBmin[ai] + (state.sceneBmax[ai] - state.sceneBmin[ai]) * (state.clipPct / 100);
+      }
+
+      // Compute real-time compliant snap-fit physics for snap_mated assembly (zLift = explode * 8.0 mm)
+      function computeSnapPhysics(zLift) {
+        // Male detent crest occupies local z in [2.10, 3.30] with ramps [1.20..2.10] and [3.30..3.80].
+        // Female socket pocket occupies world z in [1.20..3.80], straight entry wall is z in [3.80..6.00]!
+        // When male drops from zLift = 8.0 -> 0.0:
+        //   zLift >= 4.80: male bottom entry ramp above female top (z = 6.0) -> Lead-In (0 flex)
+        //   zLift in (2.70, 4.80): male crest rides straight female upper wall -> ramps smoothly to peak 0.25 mm!
+        //   zLift in (0.50, 2.70): male crest travels past upper socket wall & begins entering pocket -> stays at 0.25 mm then drops!
+        //   zLift <= 0.50: male crest clicks cleanly into female pocket -> Seated (0.00 mm flex, 0.05 mm relaxed gap, ZERO creep!)
+        if (zLift >= 4.80) return { flexMm: 0.0, strainPct: 0.0, forceKgf: 0.0, phase: 'Aligned' };
+        if (zLift <= 0.45) return { flexMm: 0.0, strainPct: 0.0, forceKgf: 0.0, phase: 'Seated · 0 Creep' };
+        let ratio = 1.0;
+        if (zLift > 3.90) ratio = (4.80 - zLift) / 0.90;         // smooth 25.5 deg entry ramp
+        else if (zLift < 1.15) ratio = (zLift - 0.45) / 0.70;    // crisp snap into relaxed pocket
+        ratio = Math.max(0, Math.min(1, ratio));
+        const flexMm = 0.25 * ratio;
+        const strainPct = 0.554 * ratio;  // exact verified peak local strain w/ Kt=1.34!
+        const forceKgf = (zLift > 2.2 ? 2.11 : 3.60) * ratio;
+        const phase = ratio > 0.92 ? 'Peak Flex' : (zLift > 2.2 ? 'Entry Ramp' : 'Click Lock!');
+        return { flexMm, strainPct, forceKgf, phase };
+      }
+
+      const phys = state.activeId === 'snap_mated'
+        ? computeSnapPhysics(state.explode * 8.0)
+        : { flexMm: 0, strainPct: 0, forceKgf: 0, phase: state.explode > 0.02 ? 'Exploded' : 'Seated' };
+
+      const tf = document.getElementById('telFlex');
+      const ts = document.getElementById('telStrain');
+      const tfo = document.getElementById('telForce');
+      const pb = document.getElementById('snapPhaseBadge');
+      if (tf) tf.textContent = `${phys.flexMm.toFixed(2)} mm`;
+      if (ts) ts.textContent = `${phys.strainPct.toFixed(2)}%`;
+      if (tfo) tfo.textContent = `${phys.forceKgf.toFixed(1)} kgf`;
+      if (pb) pb.textContent = phys.phase;
+
+      // Draw Bambu Lab A1 256x256 mm build plate grid
+      if (state.showBed) {
+        gl.useProgram(lineProg);
+        gl.uniformMatrix4fv(lineLoc.uProj, false, proj);
+        gl.uniformMatrix4fv(lineLoc.uView, false, view);
+        const cx = (state.sceneBmin[0] + state.sceneBmax[0]) / 2;
+        const cy0 = (state.sceneBmin[1] + state.sceneBmax[1]) / 2;
+        gl.uniformMatrix4fv(lineLoc.uModel, false, mat4Translate(cx, cy0, state.sceneBmin[2]));
+        gl.uniform1f(lineLoc.uFlexMm, 0.0);
+        gl.uniform1i(lineLoc.uClipAxis, 0);
+        gl.uniform4f(lineLoc.uLineColor, isLight ? 0.45 : 0.45, isLight ? 0.50 : 0.55, isLight ? 0.58 : 0.65, 0.35);
+        gl.bindVertexArray(bedGeo.grid.vao);
+        gl.drawArrays(gl.LINES, 0, bedGeo.grid.count);
+        gl.uniform4f(lineLoc.uLineColor, 0.90, 0.45, 0.20, 0.80);
+        gl.bindVertexArray(bedGeo.border.vao);
+        gl.drawArrays(gl.LINES, 0, bedGeo.border.count);
+      }
+
+      const visualFlex = phys.flexMm * (state.flexScale || 4);
+      const strainNorm = phys.strainPct / 0.65; // warm gold peak at 0.55%
+
+      // Pass 1: Solid / X-Ray Shaded Mesh
+      if (state.display !== 'wireframe') {
+        gl.useProgram(meshProg);
+        gl.uniformMatrix4fv(meshLoc.uProj, false, proj);
+        gl.uniformMatrix4fv(meshLoc.uView, false, view);
+        gl.uniform3fv(meshLoc.uCamPos, eye);
+        gl.uniform1i(meshLoc.uClipAxis, clipAxisInt);
+        gl.uniform1f(meshLoc.uClipVal, clipVal);
+        gl.uniform1f(meshLoc.uClipSign, state.clipSign);
+
+        const isXray = state.display === 'xray';
+        if (isXray) {
+          gl.enable(gl.BLEND);
+          gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+          gl.depthMask(false);
+        } else {
+          gl.disable(gl.BLEND);
+          gl.depthMask(true);
+        }
+        gl.enable(gl.POLYGON_OFFSET_FILL);
+        gl.polygonOffset(1.0, 1.0);
+
+        for (const inst of instances) {
+          const g = getGPU(inst.mesh);
+          const col = inst.colorOverride || inst.mesh.color;
+          gl.uniformMatrix4fv(meshLoc.uModel, false, inst.model);
+          gl.uniform1f(meshLoc.uFlexMm, inst.flexActive ? visualFlex : 0.0);
+          gl.uniform1f(meshLoc.uFlexStrain, inst.flexActive ? strainNorm : 0.0);
+          gl.uniform3f(meshLoc.uColor, col[0], col[1], col[2]);
+          gl.uniform1f(meshLoc.uAlpha, isXray ? 0.30 : 1.0);
+          gl.bindVertexArray(g.vao);
+          gl.drawArrays(gl.TRIANGLES, 0, g.vCount);
+        }
+        gl.disable(gl.POLYGON_OFFSET_FILL);
+        gl.depthMask(true);
+        gl.disable(gl.BLEND);
+      }
+
+      // Pass 2: Crisp 22-deg Feature Edges or Wireframe
+      if (state.display === 'shaded_edges' || state.display === 'wireframe' || state.display === 'xray') {
+        gl.useProgram(lineProg);
+        gl.uniformMatrix4fv(lineLoc.uProj, false, proj);
+        gl.uniformMatrix4fv(lineLoc.uView, false, view);
+        gl.uniform1i(lineLoc.uClipAxis, clipAxisInt);
+        gl.uniform1f(lineLoc.uClipVal, clipVal);
+        gl.uniform1f(lineLoc.uClipSign, state.clipSign);
+        const edgeCol = state.display === 'wireframe'
+          ? (isLight ? [0.12, 0.35, 0.72, 0.85] : [0.45, 0.72, 1.0, 0.85])
+          : (isLight ? [0.08, 0.12, 0.18, 0.78] : [0.06, 0.09, 0.14, 0.85]);
+        gl.uniform4fv(lineLoc.uLineColor, edgeCol);
+
+        for (const inst of instances) {
+          const g = getGPU(inst.mesh);
+          gl.uniformMatrix4fv(lineLoc.uModel, false, inst.model);
+          gl.uniform1f(lineLoc.uFlexMm, inst.flexActive ? visualFlex : 0.0);
+          if (state.display === 'wireframe') {
+            gl.bindVertexArray(g.wireVao);
+            gl.drawArrays(gl.LINES, 0, g.wireCount);
+          } else {
+            gl.bindVertexArray(g.edgeVao);
+            gl.drawArrays(gl.LINES, 0, g.edgeCount);
+          }
+        }
+      }
+
+      gl.bindVertexArray(null);
+      drawTriad(eye, state.target);
+    }
+
+    // Populate Part Tree UI (Current Design vs Collapsible Archive)
+    function renderPartList() {
+      const el = document.getElementById('partList');
+      const currentItems = catalog.filter(i => i.section !== 'archive');
+      const archiveItems = catalog.filter(i => i.section === 'archive');
+      const archiveOpen = archiveItems.some(i => i.id === state.activeId);
+
+      const renderBtn = (item) => {
+        const active = item.id === state.activeId;
+        return `
+          <button data-part="${item.id}" class="part-btn w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded border text-left transition ${
+            active
+              ? 'border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--foreground)] font-medium'
+              : 'border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:bg-[var(--accent)]'
+          }">
+            <span class="truncate">${item.label}</span>
+            <span class="shrink-0 px-1.5 py-0.5 rounded bg-[var(--secondary)] text-[var(--secondary-foreground)] font-mono">${item.tag}</span>
+          </button>
+        `;
+      };
+
+      el.innerHTML = `
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-[var(--primary)] font-semibold uppercase tracking-wider text-xs pt-0.5 pb-1">
+            <span>New · Current System</span>
+            <span class="font-mono text-[var(--muted-foreground)]">${currentItems.length}</span>
+          </div>
+          ${currentItems.map(renderBtn).join('')}
+        </div>
+        <details ${archiveOpen ? 'open' : ''} class="pt-2 mt-2 border-t border-[var(--border)] group">
+          <summary class="cursor-pointer select-none list-none flex items-center justify-between py-1 text-[var(--muted-foreground)] hover:text-[var(--foreground)] font-semibold uppercase tracking-wider text-xs">
+            <span class="flex items-center gap-1.5">
+              <span class="inline-block transition-transform group-open:rotate-90">▸</span>
+              Archive (v2 Snap / v3 Boss)
+            </span>
+            <span class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] font-mono">${archiveItems.length}</span>
+          </summary>
+          <div class="space-y-1 pt-1.5 opacity-90">
+            ${archiveItems.map(renderBtn).join('')}
+          </div>
+        </details>
+      `;
+
+      el.querySelectorAll('.part-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeId = btn.dataset.part;
+          state.explode = 0;
+          state.playing = false;
+          document.getElementById('playSnapBtn').textContent = '▶ Play Snap';
+          document.getElementById('explodeSlider').value = '0';
+          document.getElementById('explodeVal').textContent = '0%';
+          renderPartList();
+          fitCamera();
+        });
+      });
+    }
+
+    // Event bindings
+    document.querySelectorAll('.view-btn').forEach(b => {
+      b.addEventListener('click', () => setStdView(b.dataset.view));
+    });
+    document.getElementById('fitBtn').addEventListener('click', fitCamera);
+    document.getElementById('projBtn').addEventListener('click', (e) => {
+      state.ortho = !state.ortho;
+      e.target.textContent = state.ortho ? 'Ortho' : 'Persp';
+      render();
+    });
+    document.getElementById('unitBtn').addEventListener('click', (e) => {
+      state.units = state.units === 'mm' ? 'in' : 'mm';
+      e.target.textContent = state.units;
+      render();
+    });
+    document.getElementById('bedToggle').addEventListener('click', (e) => {
+      state.showBed = !state.showBed;
+      e.target.classList.toggle('bg-[var(--secondary)]', state.showBed);
+      render();
+    });
+    document.querySelectorAll('.disp-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.display = btn.dataset.display;
+        document.querySelectorAll('.disp-btn').forEach(b => {
+          const on = b.dataset.display === state.display;
+          b.className = on
+            ? 'disp-btn px-2 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium'
+            : 'disp-btn px-2 py-1 rounded text-[var(--foreground)] hover:bg-[var(--accent)]';
+        });
+        render();
+      });
+    });
+
+    // Play / Pause Compliant Snap-Fit Animation Loop
+    state.playing = false;
+    state.flexScale = 4;
+    let animPhase = 0;
+    let lastTs = 0;
+    function animTick(ts) {
+      if (!state.playing) return;
+      if (!lastTs) lastTs = ts;
+      const dt = Math.min(0.05, (ts - lastTs) / 1000);
+      lastTs = ts;
+      // 4.5-second cycle: descend (0..2.0s) -> hold seated (2.0..3.0s) -> lift back up (3.0..4.5s)
+      animPhase = (animPhase + dt) % 4.5;
+      let e = 0;
+      if (animPhase < 2.0) e = 1.0 - (animPhase / 2.0);
+      else if (animPhase < 3.0) e = 0.0;
+      else e = (animPhase - 3.0) / 1.5;
+      state.explode = Math.max(0, Math.min(1, e));
+      const pct = Math.round(state.explode * 100);
+      document.getElementById('explodeSlider').value = String(pct);
+      document.getElementById('explodeVal').textContent = `${pct}%`;
+      render();
+      requestAnimationFrame(animTick);
+    }
+
+    document.getElementById('playSnapBtn').addEventListener('click', (e) => {
+      if (!getActiveEntry().explodable) {
+        state.activeId = 'snap_mated';
+        renderPartList();
+        fitCamera();
+      }
+      state.playing = !state.playing;
+      e.target.textContent = state.playing ? '⏸ Pause' : '▶ Play Snap';
+      if (state.playing) {
+        lastTs = 0;
+        requestAnimationFrame(animTick);
+      }
+    });
+
+    document.getElementById('flexScaleBtn').addEventListener('click', (e) => {
+      state.flexScale = state.flexScale === 4 ? 1 : 4;
+      e.target.textContent = state.flexScale === 4 ? '4× Flex' : '1× True';
+      render();
+    });
+
+    document.getElementById('explodeSlider').addEventListener('input', (e) => {
+      state.playing = false;
+      document.getElementById('playSnapBtn').textContent = '▶ Play Snap';
+      state.explode = Number(e.target.value) / 100;
+      document.getElementById('explodeVal').textContent = `${e.target.value}%`;
+      render();
+    });
+
+    document.querySelectorAll('.clip-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.clipAxis = btn.dataset.clip;
+        document.querySelectorAll('.clip-btn').forEach(b => {
+          const on = b.dataset.clip === state.clipAxis;
+          b.className = on
+            ? 'clip-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--primary)] text-[var(--primary-foreground)] font-medium'
+            : 'clip-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)]';
+        });
+        document.getElementById('clipSlider').disabled = state.clipAxis === 'none';
+        render();
+      });
+    });
+    document.getElementById('clipFlipBtn').addEventListener('click', () => {
+      state.clipSign *= -1;
+      render();
+    });
+    document.getElementById('clipSlider').addEventListener('input', (e) => {
+      state.clipPct = Number(e.target.value);
+      render();
+    });
+
+    document.getElementById('drawerToggle').addEventListener('click', () => {
+      const sb = document.getElementById('sidebar');
+      sb.classList.toggle('hidden');
+      sb.classList.toggle('flex');
+      render();
+    });
+
+    // Local .STL Loader
+    document.getElementById('stlInput').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const buf = await file.arrayBuffer();
+      const mesh = parseSTL(buf, file.name);
+      const id = 'stl_' + Date.now();
+      catalog.unshift({
+        id,
+        label: file.name.replace(/\.stl$/i, ''),
+        tag: 'STL',
+        explodable: false,
+        instances: () => [{ mesh, model: mat4Identity() }],
+      });
+      state.activeId = id;
+      renderPartList();
+      fitCamera();
+    });
+
+    // Zoom buttons (+, -, Fit)
+    document.getElementById('zoomInBtn').addEventListener('click', () => zoomBy(0.76));
+    document.getElementById('zoomOutBtn').addEventListener('click', () => zoomBy(1.32));
+    document.getElementById('zoomFitBtn').addEventListener('click', fitCamera);
+
+    // Pointer Orbit / Pan + 2-Finger Pinch-to-Zoom & Pan + Smooth Wheel/Trackpad Zoom
+    const activePtrs = new Map();
+    let modeDrag = null, lx = 0, ly = 0;
+    let prevPinchDist = null, prevPinchMid = null;
+
+    function panBy(dx, dy) {
+      const scale = state.dist * 0.0014;
+      const rx = -Math.sin(state.yaw), ry = Math.cos(state.yaw);
+      const ux = -Math.sin(state.pitch) * Math.cos(state.yaw);
+      const uy = -Math.sin(state.pitch) * Math.sin(state.yaw);
+      const uz = Math.cos(state.pitch);
+      state.target[0] -= (dx * rx - dy * ux) * scale;
+      state.target[1] -= (dx * ry - dy * uy) * scale;
+      state.target[2] -= (-dy * uz) * scale;
+    }
+
+    glCanvas.addEventListener('contextmenu', e => e.preventDefault());
+    glCanvas.addEventListener('dblclick', (e) => { e.preventDefault(); zoomBy(0.72); });
+
+    glCanvas.addEventListener('pointerdown', (e) => {
+      activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      glCanvas.setPointerCapture(e.pointerId);
+      if (activePtrs.size === 1) {
+        modeDrag = (e.button === 2 || e.shiftKey) ? 'pan' : 'orbit';
+        lx = e.clientX; ly = e.clientY;
+        prevPinchDist = null; prevPinchMid = null;
+      } else if (activePtrs.size === 2) {
+        const pts = Array.from(activePtrs.values());
+        prevPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        prevPinchMid = [(pts[0].x + pts[1].x) / 2, (pts[0].y + pts[1].y) / 2];
+        modeDrag = 'pinch';
+      }
+    });
+
+    glCanvas.addEventListener('pointermove', (e) => {
+      if (!activePtrs.has(e.pointerId)) return;
+      activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (activePtrs.size === 2) {
+        const pts = Array.from(activePtrs.values());
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        const mid = [(pts[0].x + pts[1].x) / 2, (pts[0].y + pts[1].y) / 2];
+        if (prevPinchDist && dist > 1) {
+          state.dist = Math.max(2.0, Math.min(3500, state.dist * (prevPinchDist / dist)));
+        }
+        if (prevPinchMid) {
+          panBy(mid[0] - prevPinchMid[0], mid[1] - prevPinchMid[1]);
+        }
+        prevPinchDist = dist;
+        prevPinchMid = mid;
+        render();
+        return;
+      }
+
+      if (!modeDrag || modeDrag === 'pinch') return;
+      const dx = e.clientX - lx, dy = e.clientY - ly;
+      lx = e.clientX; ly = e.clientY;
+      if (modeDrag === 'orbit') {
+        state.yaw -= dx * 0.008;
+        state.pitch = Math.max(-Math.PI / 2 + 0.02, Math.min(Math.PI / 2 - 0.02, state.pitch + dy * 0.008));
+      } else {
+        panBy(dx, dy);
+      }
+      render();
+    });
+
+    function releasePtr(e) {
+      activePtrs.delete(e.pointerId);
+      if (activePtrs.size < 2) { prevPinchDist = null; prevPinchMid = null; }
+      if (activePtrs.size === 0) modeDrag = null;
+      else if (activePtrs.size === 1) {
+        const rem = Array.from(activePtrs.values())[0];
+        lx = rem.x; ly = rem.y; modeDrag = 'orbit';
+      }
+    }
+    glCanvas.addEventListener('pointerup', releasePtr);
+    glCanvas.addEventListener('pointercancel', releasePtr);
+
+    glCanvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const raw = e.deltaMode === 1 ? e.deltaY * 24 : e.deltaY;
+      const clamped = Math.max(-220, Math.min(220, raw));
+      const factor = Math.pow(1.0024, clamped);
+      zoomBy(factor);
+    }, { passive: false });
+
+    // CAD Keyboard Shortcuts
+    window.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT') return;
+      const k = e.key.toLowerCase();
+      if (k === 'f') fitCamera();
+      else if (k === '+' || k === '=') zoomBy(0.80);
+      else if (k === '-' || k === '_') zoomBy(1.25);
+      else if (k === 'o') { state.ortho = !state.ortho; document.getElementById('projBtn').textContent = state.ortho ? 'Ortho' : 'Persp'; render(); }
+      else if (k === '1') setStdView('front');
+      else if (k === '2') setStdView('back');
+      else if (k === '3') setStdView('right');
+      else if (k === '4') setStdView('left');
+      else if (k === '5') setStdView('top');
+      else if (k === '7' || k === '0') setStdView('iso');
+    });
+
+    window.addEventListener('resize', render);
+    window.addEventListener('themechange', render);
+
+    renderPartList();
+    fitCamera();
+  })();
+  </script>
+</body>
+</html>

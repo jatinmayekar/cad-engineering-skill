@@ -1,0 +1,1246 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CAD Inspector — Offline Three.js Studio</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2338bdf8' stroke-width='2'><path d='M12 2L2 7l10 5 10-5-10-5z'/><path d='M2 17l10 5 10-5'/><path d='M2 12l10 5 10-5'/></svg>" />
+  <style>
+    /* shadcn/ui Neutral Zinc Design Tokens — Achromatic Chrome so 3D Geometry Leads */
+    :root {
+      --bg: #09090b;
+      --panel: #111114;
+      --surface: #18181b;
+      --surface-hover: #222227;
+      --track: #18181b;
+      --pill-active: #27272a;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.15);
+      --text: #fafafa;
+      --text-secondary: #d4d4d8;
+      --muted: #a1a1aa;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --hud-bg: rgba(17, 17, 20, 0.82);
+      --canvas-bg: radial-gradient(circle at 52% 42%, #202026 0%, #121216 62%, #09090b 100%);
+      --radius: 8px;
+      --radius-sm: 6px;
+    }
+    html[data-theme="light"] {
+      --bg: #fafafa;
+      --panel: #ffffff;
+      --surface: #f4f4f5;
+      --surface-hover: #e4e4e7;
+      --track: #f4f4f5;
+      --pill-active: #ffffff;
+      --border: rgba(9, 9, 11, 0.08);
+      --border-strong: rgba(9, 9, 11, 0.16);
+      --text: #09090b;
+      --text-secondary: #27272a;
+      --muted: #52525b;
+      --accent: #0284c7;
+      --accent-soft: rgba(2, 132, 199, 0.10);
+      --ok: #059669;
+      --warn: #d97706;
+      --hud-bg: rgba(255, 255, 255, 0.86);
+      --canvas-bg: radial-gradient(circle at 52% 42%, #f8f8fa 0%, #ececf0 68%, #e2e2e8 100%);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      overflow: hidden;
+      display: grid;
+      grid-template-columns: 256px 1fr;
+      grid-template-rows: 46px 1fr 26px;
+      grid-template-areas:
+        "top top"
+        "side view"
+        "foot foot";
+      transition: grid-template-columns 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+      -webkit-font-smoothing: antialiased;
+    }
+    body.sidebar-collapsed {
+      grid-template-columns: 0px 1fr;
+    }
+    body.sidebar-collapsed aside {
+      opacity: 0;
+      pointer-events: none;
+      padding: 0;
+      border-right: none;
+    }
+
+    /* Header — Calm shadcn Toolbar */
+    header {
+      grid-area: top;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 0 12px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      overflow-x: auto;
+    }
+    .hdr-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-weight: 600;
+      font-size: 12.5px;
+      letter-spacing: -0.01em;
+      color: var(--text);
+      margin-right: 2px;
+    }
+    .pill-meta {
+      font-size: 10px;
+      font-weight: 500;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+    .sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; flex-shrink: 0; }
+
+    /* shadcn Segmented ToggleGroup */
+    .seg {
+      display: inline-flex;
+      align-items: center;
+      background: var(--track);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 2px;
+      gap: 1px;
+    }
+    .seg button {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      border-radius: var(--radius-sm);
+      padding: 3px 8px;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: background 120ms, color 120ms, box-shadow 120ms;
+    }
+    .seg button:hover { color: var(--text); }
+    .seg button.active {
+      background: var(--pill-active);
+      color: var(--text);
+      border-color: var(--border);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+    }
+
+    /* shadcn Ghost & Primary Buttons */
+    .btn {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid transparent;
+      border-radius: var(--radius-sm);
+      padding: 4px 8px;
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      user-select: none;
+      white-space: nowrap;
+      transition: background 120ms, color 120ms, border-color 120ms;
+    }
+    .btn:hover { background: var(--surface); color: var(--text); }
+    .btn.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: rgba(56, 189, 248, 0.35);
+    }
+    .btn-outline {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-outline:hover { background: var(--surface-hover); border-color: var(--border-strong); }
+    .btn-icon { padding: 5px; }
+    button:focus-visible, label.btn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+    svg.ic { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+    kbd {
+      font-family: inherit;
+      font-size: 9.5px;
+      padding: 0 4px;
+      border-radius: 4px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      line-height: 15px;
+    }
+
+    /* Sidebar — Tufte Quiet Hierarchy (Zero Nested Boxes) */
+    aside {
+      grid-area: side;
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      padding: 12px 10px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      font-size: 12px;
+      transition: opacity 150ms;
+    }
+    .sec-block {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .sec-block + .sec-block {
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+    .sec-title {
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 4px;
+    }
+    .part-item {
+      width: 100%;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: var(--radius-sm);
+      color: var(--text-secondary);
+      padding: 6px 8px;
+      font-size: 12px;
+      font-weight: 450;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      position: relative;
+      transition: background 110ms, color 110ms;
+    }
+    .part-item:hover { background: var(--surface); color: var(--text); }
+    .part-item.active {
+      background: var(--surface);
+      color: var(--text);
+      font-weight: 600;
+    }
+    .part-item.active::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 5px;
+      bottom: 5px;
+      width: 2.5px;
+      border-radius: 2px;
+      background: var(--accent);
+    }
+    .part-tag {
+      font-size: 10px;
+      color: var(--muted);
+      font-weight: 500;
+      flex-shrink: 0;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 2px 4px;
+      font-size: 11.5px;
+    }
+    .metric { font-variant-numeric: tabular-nums; font-weight: 550; color: var(--text); }
+    .muted-lbl { color: var(--muted); }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+      height: 4px;
+    }
+    .sub-ctrl {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 6px 4px 0;
+    }
+
+    /* Main 3D Viewport */
+    main {
+      grid-area: view;
+      position: relative;
+      background: var(--canvas-bg);
+      overflow: hidden;
+    }
+    #viewport { width: 100%; height: 100%; display: block; touch-action: none; }
+
+    /* Tufte 1-Line Micro-Spec Pill + Collapsible Notes Popover */
+    .spec-pill-wrap {
+      position: absolute;
+      left: 14px;
+      top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-width: min(560px, calc(100% - 260px));
+      z-index: 5;
+    }
+    .spec-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--hud-bg);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 8px 5px 12px;
+      font-size: 11.5px;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+      width: fit-content;
+    }
+    .spec-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); flex-shrink: 0; }
+    .spec-popover {
+      display: none;
+      background: var(--hud-bg);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      font-size: 11.5px;
+      line-height: 1.5;
+      color: var(--text-secondary);
+      max-width: 440px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+    }
+    .spec-popover.open { display: block; }
+
+    /* 3D Raycast Measurement HUD */
+    .measure-box {
+      position: absolute;
+      right: 14px;
+      top: 12px;
+      background: var(--hud-bg);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: var(--radius);
+      padding: 9px 11px;
+      font-size: 11.5px;
+      display: none;
+      min-width: 220px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+      z-index: 5;
+    }
+
+    /* Clickable Interactive Orientation Gizmo (Replaces 6 View Buttons!) */
+    .gizmo-wrap {
+      position: absolute;
+      left: 14px;
+      bottom: 14px;
+      width: 104px;
+      height: 104px;
+      border-radius: 50%;
+      background: var(--hud-bg);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.16);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+    }
+    #gizmo {
+      width: 104px;
+      height: 104px;
+      cursor: pointer;
+    }
+
+    /* Floating Zoom Pill */
+    .zoom-bar {
+      position: absolute;
+      right: 14px;
+      bottom: 14px;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      background: var(--hud-bg);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 3px;
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.16);
+    }
+    .zoom-pct {
+      min-width: 44px;
+      text-align: center;
+      font-size: 11px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      font-weight: 500;
+    }
+
+    /* Quiet Footer */
+    footer {
+      grid-area: foot;
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      font-size: 10.5px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="hdr-group">
+      <button id="btnSidebar" class="btn btn-icon" title="Toggle Sidebar ([)">
+        <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+      </button>
+      <span class="brand">CAD Inspector</span>
+      <span class="pill-meta">Three.js · Offline</span>
+    </div>
+
+    <div class="hdr-group">
+      <div class="seg" role="group" aria-label="Display Mode">
+        <button data-mode="shaded_edges" class="active">Edges</button>
+        <button data-mode="shaded">Shaded</button>
+        <button data-mode="wire">Wire</button>
+        <button data-mode="xray">X-Ray</button>
+      </div>
+      <div class="seg" role="group" aria-label="Projection">
+        <button data-proj="persp" class="active" title="Perspective (O)">Persp</button>
+        <button data-proj="ortho" title="Orthographic (O)">Ortho</button>
+      </div>
+      <span class="sep"></span>
+      <button id="btnMeasure" class="btn" title="3D Point-to-Point Measure (M)">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.4 2.4 0 0 1 0-3.4l2.6-2.6a2.4 2.4 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/></svg>
+        Measure <kbd>M</kbd>
+      </button>
+      <button id="btnFit" class="btn" title="Reset Front-3/4 View (F)">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+        Fit <kbd>F</kbd>
+      </button>
+    </div>
+
+    <div class="hdr-group">
+      <button id="btnBed" class="btn" title="Toggle 256×256 mm Bambu A1 Bed Outline">
+        <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/><path d="M15 3v18"/></svg>
+        A1 Bed
+      </button>
+      <button id="btnMat" class="btn" title="Cycle PBR Surface Finish">PLA Matte</button>
+      <div class="seg" role="group" aria-label="Units">
+        <button data-unit="mm" class="active">mm</button>
+        <button data-unit="in">in</button>
+      </div>
+      <button id="btnTheme" class="btn btn-icon" title="Toggle Dark / Light Studio Theme">
+        <svg id="themeIcon" class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+      </button>
+      <label class="btn btn-outline" title="Load any local Binary or ASCII .STL">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Load .STL
+        <input id="stlInput" type="file" accept=".stl" hidden />
+      </label>
+    </div>
+  </header>
+
+  <aside>
+    <div class="sec-block">
+      <div class="sec-title"><span>Current Models</span><span style="color:var(--ok)">● Exact STLs</span></div>
+      <div id="partList"></div>
+    </div>
+
+    <div class="sec-block" id="explodeSection">
+      <div class="sec-title"><span>Assembly Explode</span><span id="explodeVal" class="metric" style="font-size:10.5px">0%</span></div>
+      <div class="sub-ctrl" style="padding-top:2px">
+        <input id="explodeSlider" type="range" min="0" max="100" value="0" />
+      </div>
+    </div>
+
+    <div class="sec-block">
+      <div class="sec-title"><span>Section Plane</span><button id="btnSecFlip" class="btn" style="padding:1px 6px;font-size:10px;display:none">Flip</button></div>
+      <div class="seg" style="width:100%;justify-content:space-between">
+        <button data-sec="off" class="active" style="flex:1;justify-content:center">Off</button>
+        <button data-sec="x" style="flex:1;justify-content:center">X</button>
+        <button data-sec="y" style="flex:1;justify-content:center">Y</button>
+        <button data-sec="z" style="flex:1;justify-content:center">Z</button>
+      </div>
+      <div id="secControls" class="sub-ctrl" style="display:none">
+        <input id="secSlider" type="range" min="0" max="100" value="50" />
+      </div>
+    </div>
+
+    <div class="sec-block">
+      <div class="sec-title"><span>Metrology</span><span id="mFit" style="color:var(--ok)">—</span></div>
+      <div class="row"><span class="muted-lbl">Envelope</span><span id="mDims" class="metric">—</span></div>
+      <div class="row"><span class="muted-lbl">Volume</span><span id="mVol" class="metric">—</span></div>
+      <div class="row"><span class="muted-lbl">100% PLA</span><span id="mMass" class="metric">—</span></div>
+      <div class="row"><span class="muted-lbl">Triangles</span><span id="mTris" class="metric">—</span></div>
+    </div>
+  </aside>
+
+  <main>
+    <canvas id="viewport"></canvas>
+
+    <!-- Tufte 1-line micro-spec pill + progressive-disclosure notes popover -->
+    <div class="spec-pill-wrap">
+      <div class="spec-pill">
+        <span class="spec-dot"></span>
+        <span id="specLine">Initializing Three.js viewport...</span>
+        <button id="btnNotes" class="btn btn-icon" style="padding:2px 5px;font-size:10.5px" title="Show engineering notes">
+          <svg class="ic" style="width:13px;height:13px" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+        </button>
+      </div>
+      <div id="specPopover" class="spec-popover"></div>
+    </div>
+
+    <!-- 3D Point-to-Point Measurement Box -->
+    <div id="measureBox" class="measure-box">
+      <div class="sec-title" style="padding:0;margin-bottom:5px"><span>3D Point Measure</span><button id="btnClearMeasure" class="btn" style="padding:1px 6px;font-size:10px">Clear</button></div>
+      <div id="measureText" style="line-height:1.5;color:var(--muted)">Click first point on any solid surface...</div>
+    </div>
+
+    <!-- Clickable Interactive 3D Orientation Gizmo -->
+    <div class="gizmo-wrap" title="Click any axis (+X/+Y/+Z) or center (Iso) to snap camera view">
+      <canvas id="gizmo" width="208" height="208"></canvas>
+    </div>
+
+    <!-- Floating Zoom Bar -->
+    <div class="zoom-bar">
+      <button id="zoomOut" class="btn btn-icon" title="Zoom Out (−)">
+        <svg class="ic" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+      <span id="zoomPct" class="zoom-pct">100%</span>
+      <button id="zoomIn" class="btn btn-icon" title="Zoom In (+)">
+        <svg class="ic" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+      <span class="sep" style="height:14px"></span>
+      <button id="zoomFit" class="btn" style="padding:3px 7px;font-size:11px" title="Fit Model (F)">Fit</button>
+    </div>
+  </main>
+
+  <footer>
+    <span>Drag: Orbit · Shift+Drag / RMB: Pan · Wheel / Pinch: Zoom · Click Gizmo: Snap View · Keys: <kbd>[</kbd> <kbd>O</kbd> <kbd>F</kbd> <kbd>M</kbd></span>
+    <span id="statusText">Bambu Lab A1 · 1.000" US Standard · OKLCH Colorblind-Safe Palette</span>
+  </footer>
+
+  <!-- Bundled Offline MIT Three.js r170 + OrbitControls + STLLoader (ZERO external CDN!) -->
+  <script>
+__THREE_BUNDLE__
+  </script>
+
+  <script>
+  (async () => {
+    const specLine = document.getElementById('specLine');
+    const specPopover = document.getElementById('specPopover');
+    try {
+      const EMBEDDED_STLS_GZ_B64 = __EMBEDDED_STLS_JSON__;
+
+      // Theme helper (default Dark Studio; clean Sun/Moon toggle!)
+      function setTheme(theme) {
+        document.documentElement.dataset.theme = theme;
+        const sunSvg = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>';
+        const moonSvg = '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>';
+        document.getElementById('themeIcon').innerHTML = theme === 'dark' ? sunSvg : moonSvg;
+        updateThemeVisuals(theme);
+      }
+      window.addEventListener('themechange', (e) => {
+        if (e.detail?.theme) setTheme(e.detail.theme);
+      });
+
+      const canvas = document.getElementById('viewport');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.localClippingEnabled = true;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.06;
+
+      const scene = new THREE.Scene();
+      THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
+
+      // Balanced studio 3-point lighting + soft shadow-casting key light
+      const hemiLight = new THREE.HemisphereLight(0xf4f7fb, 0x27272a, 0.95);
+      scene.add(hemiLight);
+      const keyLight = new THREE.DirectionalLight(0xffffff, 1.35);
+      keyLight.position.set(220, 260, 360);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.set(1024, 1024);
+      keyLight.shadow.camera.near = 20;
+      keyLight.shadow.camera.far = 1400;
+      keyLight.shadow.bias = -0.0004;
+      keyLight.shadow.radius = 3.5;
+      scene.add(keyLight);
+      const fillLight = new THREE.DirectionalLight(0xdbeafe, 0.52);
+      fillLight.position.set(-240, -160, 180);
+      scene.add(fillLight);
+      const rimLight = new THREE.DirectionalLight(0xfef3c7, 0.30);
+      rimLight.position.set(40, -280, 100);
+      scene.add(rimLight);
+
+      // Ground contact shadow catcher plane (moves cleanly to part Z-min!)
+      const shadowMat = new THREE.ShadowMaterial({ opacity: 0.22 });
+      const shadowPlane = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), shadowMat);
+      shadowPlane.receiveShadow = true;
+      shadowPlane.position.z = -0.04;
+      scene.add(shadowPlane);
+
+      // Subtle centered studio reference grid (moves cleanly under active part!)
+      const studioGrid = new THREE.GridHelper(320, 16, 0x71717a, 0x52525b);
+      studioGrid.rotation.x = Math.PI / 2;
+      studioGrid.material.opacity = 0.14;
+      studioGrid.material.transparent = true;
+      studioGrid.position.z = -0.06;
+      scene.add(studioGrid);
+
+      // Optional 256 x 256 mm Bambu Lab A1 build-plate outline (toggled via A1 Bed button)
+      const bedPts = [
+        new THREE.Vector3(0, 0, -0.02), new THREE.Vector3(256, 0, -0.02),
+        new THREE.Vector3(256, 256, -0.02), new THREE.Vector3(0, 256, -0.02),
+        new THREE.Vector3(0, 0, -0.02),
+      ];
+      const bedOutline = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(bedPts),
+        new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.65 })
+      );
+      bedOutline.visible = false;
+      scene.add(bedOutline);
+
+      function updateThemeVisuals(theme) {
+        const isDark = theme === 'dark';
+        shadowMat.opacity = isDark ? 0.26 : 0.14;
+        studioGrid.material.opacity = isDark ? 0.13 : 0.11;
+        activeGroup.traverse((o) => {
+          if (o.name === 'cad_edges') {
+            o.material.color.setHex(isDark ? 0x09090b : 0x18181b);
+            o.material.opacity = isDark ? 0.50 : 0.52;
+          }
+        });
+      }
+
+      let isOrtho = false;
+      const perspCam = new THREE.PerspectiveCamera(35, 1, 0.05, 6000);
+      const orthoCam = new THREE.OrthographicCamera(-150, 150, 150, -150, 0.05, 6000);
+      let activeCam = perspCam;
+
+      const controls = new OrbitControls(activeCam, canvas);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.08;
+      controls.minDistance = 4;
+      controls.maxDistance = 2400;
+
+      const clipPlane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 1e6);
+      let secAxis = 'off';
+      let secFlip = 1;
+      let displayMode = 'shaded_edges';
+      let units = 'mm';
+      let baseFitDist = 300;
+      let activeGroup = new THREE.Group();
+      scene.add(activeGroup);
+
+      // OKLCH Okabe-Ito Colorblind-Safe Engineering Palette (matched lightness, calm chroma)
+      const COLORS = {
+        steelBlue: 0x4e80a8,   // Brackets & Tile 1
+        sageTeal:  0x4a9b82,   // Shelf Tray & Tile 2
+        warmOchre: 0xc89c46,   // Locking J-Hook
+        terracotta: 0xd47348,  // Sight-Window Alignment Jig
+      };
+
+      const MAT_PRESETS = [
+        { label: 'PLA Matte', roughness: 0.56, metalness: 0.04 },
+        { label: 'PLA Silk', roughness: 0.28, metalness: 0.16 },
+        { label: 'Anodized Alu', roughness: 0.30, metalness: 0.68 },
+      ];
+      let matIdx = 0;
+
+      // 3D Raycast Measurement Tool
+      let measureMode = false;
+      const measurePts = [];
+      const measureGroup = new THREE.Group();
+      scene.add(measureGroup);
+      const raycaster = new THREE.Raycaster();
+
+      // Lazy STL + EdgesGeometry Cache
+      const stlLoader = new STLLoader();
+      const partCache = {};
+
+      function signedVolume(geom) {
+        const pos = geom.attributes.position, idx = geom.index;
+        const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), cr = new THREE.Vector3();
+        let vol = 0;
+        const n = idx ? idx.count : pos.count;
+        for (let i = 0; i < n; i += 3) {
+          const i0 = idx ? idx.getX(i) : i, i1 = idx ? idx.getX(i + 1) : i + 1, i2 = idx ? idx.getX(i + 2) : i + 2;
+          a.fromBufferAttribute(pos, i0); b.fromBufferAttribute(pos, i1); c.fromBufferAttribute(pos, i2);
+          vol += a.dot(cr.crossVectors(b, c)) / 6;
+        }
+        return Math.abs(vol);
+      }
+
+      async function gunzipBase64(b64) {
+        const binStr = atob(b64);
+        const bytes = new Uint8Array(binStr.length);
+        for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+        const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+        return await new Response(stream).arrayBuffer();
+      }
+
+      async function ensurePartsLoaded(keys) {
+        const missing = keys.filter((k) => !partCache[k]);
+        if (!missing.length) return;
+        specLine.textContent = `Loading exact STL geometry...`;
+        await new Promise((r) => setTimeout(r, 10));
+        for (const key of missing) {
+          const buf = await gunzipBase64(EMBEDDED_STLS_GZ_B64[key]);
+          const geom = stlLoader.parse(buf);
+          geom.computeVertexNormals();
+          const edgesGeom = new THREE.EdgesGeometry(geom, 22);
+          const tris = Math.round((geom.index ? geom.index.count : geom.attributes.position.count) / 3);
+          partCache[key] = { geom, edgesGeom, vol: signedVolume(geom), tris };
+        }
+      }
+
+      function createCadMeshFromCache(entry, hexColor) {
+        const preset = MAT_PRESETS[matIdx];
+        const isDark = document.documentElement.dataset.theme === 'dark';
+        const mat = new THREE.MeshStandardMaterial({
+          color: hexColor,
+          roughness: preset.roughness,
+          metalness: preset.metalness,
+          side: THREE.DoubleSide,
+          clippingPlanes: secAxis === 'off' ? [] : [clipPlane],
+          polygonOffset: true,
+          polygonOffsetFactor: 1,
+          polygonOffsetUnits: 1,
+        });
+        const mesh = new THREE.Mesh(entry.geom, mat);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.userData.vol = entry.vol;
+        mesh.userData.tris = entry.tris;
+        const edges = new THREE.LineSegments(
+          entry.edgesGeom,
+          new THREE.LineBasicMaterial({
+            color: isDark ? 0x09090b : 0x18181b,
+            transparent: true,
+            opacity: isDark ? 0.50 : 0.52,
+            clippingPlanes: secAxis === 'off' ? [] : [clipPlane],
+          })
+        );
+        edges.name = 'cad_edges';
+        mesh.add(edges);
+        return mesh;
+      }
+
+      const PALETTE = [COLORS.steelBlue, COLORS.sageTeal, COLORS.terracotta, COLORS.warmOchre];
+      const catalog = Object.keys(EMBEDDED_STLS_GZ_B64).map((key, idx) => ({
+        id: key,
+        label: key.replace(/_/g, " "),
+        tag: "STL",
+        parts: [key],
+        explodable: false,
+        summary: `${key}.stl · Exact Embedded STL`,
+        note: `Offline embedded production STL (${key}.stl), lazy-decoded with cached EdgesGeometry.`,
+        defaultIso: new THREE.Vector3(1.2, 1.35, 0.9),
+        build: () => {
+          const g = new THREE.Group();
+          g.add(createCadMeshFromCache(partCache[key], PALETTE[idx % PALETTE.length]));
+          return g;
+        },
+      }));
+
+      let currentItem = catalog[0];
+      let customEntry = null;
+
+      function clearMeasurements() {
+        measurePts.length = 0;
+        while (measureGroup.children.length) measureGroup.remove(measureGroup.children[0]);
+        document.getElementById('measureText').textContent = 'Click first point on any solid surface...';
+      }
+
+      function syncGroundAndLights() {
+        const box = getBounds();
+        const c = new THREE.Vector3(), sz = new THREE.Vector3();
+        box.getCenter(c); box.getSize(sz);
+        const span = Math.max(sz.x, sz.y, 140) * 0.9;
+        shadowPlane.position.set(c.x, c.y, box.min.z - 0.04);
+        studioGrid.position.set(c.x, c.y, box.min.z - 0.06);
+        // Scale shadow frustum tightly around active model for crisp soft contact shadows!
+        keyLight.target.position.copy(c);
+        keyLight.target.updateMatrixWorld();
+        keyLight.position.set(c.x + span * 1.4, c.y + span * 1.6, c.z + span * 2.2);
+        const sc = keyLight.shadow.camera;
+        sc.left = -span; sc.right = span; sc.top = span; sc.bottom = -span;
+        sc.updateProjectionMatrix();
+      }
+
+      async function selectAndBuild(fit = true) {
+        scene.remove(activeGroup);
+        clearMeasurements();
+        specPopover.classList.remove('open');
+        if (customEntry) {
+          activeGroup = new THREE.Group();
+          activeGroup.add(createCadMeshFromCache(customEntry, COLORS.steelBlue));
+          document.getElementById('explodeSection').style.display = 'none';
+          specLine.textContent = customEntry.summary;
+          specPopover.textContent = customEntry.note;
+        } else {
+          await ensurePartsLoaded(currentItem.parts);
+          activeGroup = currentItem.build();
+          document.getElementById('explodeSection').style.display = currentItem.explodable ? 'flex' : 'none';
+          specLine.textContent = currentItem.summary;
+          specPopover.textContent = currentItem.note;
+        }
+        scene.add(activeGroup);
+        applyExplode();
+        applyDisplayMode();
+        syncGroundAndLights();
+        updateSectionPlane();
+        updateMetrology();
+        if (fit) fitCamera('iso');
+      }
+
+      function applyExplode() {
+        const e = Number(document.getElementById('explodeSlider').value) / 100;
+        activeGroup.traverse((obj) => {
+          if (obj.userData && typeof obj.userData.explode === 'function') obj.userData.explode(e);
+        });
+      }
+
+      function applyDisplayMode() {
+        activeGroup.traverse((obj) => {
+          if (obj.isMesh) {
+            obj.material.wireframe = displayMode === 'wire';
+            obj.material.transparent = displayMode === 'xray';
+            obj.material.opacity = displayMode === 'xray' ? 0.34 : 1.0;
+            obj.material.depthWrite = displayMode !== 'xray';
+            obj.material.needsUpdate = true;
+          }
+          if (obj.name === 'cad_edges') {
+            obj.visible = displayMode === 'shaded_edges' || displayMode === 'xray';
+          }
+        });
+      }
+
+      function getBounds() {
+        activeGroup.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(activeGroup);
+        if (box.isEmpty()) box.set(new THREE.Vector3(0, 0, 0), new THREE.Vector3(100, 100, 20));
+        return box;
+      }
+
+      function updateSectionPlane() {
+        const box = getBounds();
+        const t = Number(document.getElementById('secSlider').value) / 100;
+        const enabled = secAxis !== 'off';
+        document.getElementById('secControls').style.display = enabled ? 'flex' : 'none';
+        document.getElementById('btnSecFlip').style.display = enabled ? 'inline-flex' : 'none';
+        if (enabled) {
+          const normal = new THREE.Vector3(
+            secAxis === 'x' ? -secFlip : 0,
+            secAxis === 'y' ? -secFlip : 0,
+            secAxis === 'z' ? -secFlip : 0
+          );
+          const val = box.min[secAxis] + (box.max[secAxis] - box.min[secAxis]) * t;
+          clipPlane.set(normal, secFlip * val);
+        }
+        activeGroup.traverse((obj) => {
+          if (obj.material) {
+            obj.material.clippingPlanes = enabled ? [clipPlane] : [];
+            obj.material.needsUpdate = true;
+          }
+        });
+      }
+
+      function updateMetrology() {
+        const box = getBounds();
+        const sz = new THREE.Vector3();
+        box.getSize(sz);
+        let vol = 0, tris = 0;
+        activeGroup.traverse((obj) => {
+          if (obj.isMesh) {
+            vol += obj.userData.vol || 0;
+            tris += obj.userData.tris || 0;
+          }
+        });
+        const k = units === 'in' ? 1 / 25.4 : 1;
+        const u = units === 'in' ? '"' : ' mm';
+        document.getElementById('mDims').textContent = `${(sz.x * k).toFixed(1)} × ${(sz.y * k).toFixed(1)} × ${(sz.z * k).toFixed(1)}${u}`;
+        document.getElementById('mVol').textContent = `${(vol / 1000).toFixed(2)} cm³`;
+        document.getElementById('mMass').textContent = `${(vol * 0.00124).toFixed(1)} g`;
+        document.getElementById('mTris').textContent = Math.round(tris).toLocaleString();
+        const fits = sz.x <= 256.01 && sz.y <= 256.01 && sz.z <= 256.01;
+        const fitEl = document.getElementById('mFit');
+        fitEl.textContent = fits ? 'FITS A1' : 'Multi-Tile';
+        fitEl.style.color = fits ? 'var(--ok)' : 'var(--warn)';
+      }
+
+      // Exact FOV-aware Auto-Fit (guarantees ~20% margin on all 4 edges — ZERO clipping!)
+      function fitCamera(view = 'iso') {
+        const box = getBounds();
+        const center = new THREE.Vector3(), size = new THREE.Vector3();
+        box.getCenter(center); box.getSize(size);
+        const sphere = new THREE.Sphere();
+        box.getBoundingSphere(sphere);
+        const radius = Math.max(sphere.radius, 10);
+        const aspect = Math.max((canvas.clientWidth || 800) / Math.max(canvas.clientHeight || 600, 1), 0.5);
+        const vFov = THREE.MathUtils.degToRad(perspCam.fov);
+        const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
+        const minHalfFov = Math.min(vFov, hFov) / 2;
+        const dist = (radius / Math.sin(minHalfFov)) * 1.24;
+        baseFitDist = dist;
+
+        const isoDir = (currentItem && currentItem.defaultIso) ? currentItem.defaultIso : new THREE.Vector3(1.2, 1.35, 0.9);
+        const dirs = {
+          iso: isoDir,
+          top: new THREE.Vector3(0, -0.001, 1),
+          bottom: new THREE.Vector3(0, 0.001, -1),
+          front: new THREE.Vector3(0, 1, 0),
+          back: new THREE.Vector3(0, -1, 0),
+          right: new THREE.Vector3(1, 0, 0),
+          left: new THREE.Vector3(-1, 0, 0),
+        };
+        const dir = (dirs[view] || isoDir).clone().normalize();
+        activeCam.position.copy(center).addScaledVector(dir, dist);
+        controls.target.copy(center);
+        orthoCam.zoom = 1;
+        syncOrthoFrustum();
+        controls.update();
+      }
+
+      function syncOrthoFrustum() {
+        const w = canvas.clientWidth || 800, h = canvas.clientHeight || 600;
+        const asp = w / h;
+        const halfH = Math.max(activeCam.position.distanceTo(controls.target) * Math.tan(THREE.MathUtils.degToRad(perspCam.fov / 2)), 10);
+        orthoCam.left = -halfH * asp; orthoCam.right = halfH * asp;
+        orthoCam.top = halfH; orthoCam.bottom = -halfH;
+        orthoCam.updateProjectionMatrix();
+      }
+
+      function zoomBy(factor) {
+        if (isOrtho) {
+          orthoCam.zoom = THREE.MathUtils.clamp(orthoCam.zoom * factor, 0.15, 25);
+          orthoCam.updateProjectionMatrix();
+        } else {
+          const offset = perspCam.position.clone().sub(controls.target).multiplyScalar(1 / factor);
+          perspCam.position.copy(controls.target).add(offset);
+        }
+        controls.update();
+      }
+
+      // 3D Raycast Point-to-Point Measurement
+      let downXY = null;
+      canvas.addEventListener('pointerdown', (e) => { downXY = [e.clientX, e.clientY]; });
+      canvas.addEventListener('pointerup', (e) => {
+        if (!measureMode || !downXY || Math.hypot(e.clientX - downXY[0], e.clientY - downXY[1]) > 5) return;
+        const rect = canvas.getBoundingClientRect();
+        raycaster.setFromCamera(
+          new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1),
+          activeCam
+        );
+        const meshes = [];
+        activeGroup.traverse((o) => o.isMesh && meshes.push(o));
+        const hits = raycaster.intersectObjects(meshes, false);
+        if (!hits.length) return;
+        const pt = hits[0].point.clone();
+        if (measurePts.length >= 2) clearMeasurements();
+        measurePts.push(pt);
+        const dot = new THREE.Mesh(
+          new THREE.SphereGeometry(1.15, 16, 16),
+          new THREE.MeshBasicMaterial({ color: 0xf43f5e, depthTest: false })
+        );
+        dot.position.copy(pt); dot.renderOrder = 999; measureGroup.add(dot);
+        if (measurePts.length === 1) {
+          document.getElementById('measureText').textContent = 'Click second point to complete measurement...';
+        } else {
+          const [p1, p2] = measurePts;
+          const line = new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints([p1, p2]),
+            new THREE.LineBasicMaterial({ color: 0xf43f5e, depthTest: false })
+          );
+          line.renderOrder = 999; measureGroup.add(line);
+          const k = units === 'in' ? 1 / 25.4 : 1, u = units === 'in' ? '"' : ' mm';
+          document.getElementById('measureText').innerHTML =
+            `<div style="font-size:13px;font-weight:600;color:var(--accent);font-variant-numeric:tabular-nums">Dist: ${(p1.distanceTo(p2) * k).toFixed(2)}${u}</div>` +
+            `<div style="font-variant-numeric:tabular-nums">ΔX ${(Math.abs(p2.x - p1.x) * k).toFixed(2)}${u} · ΔY ${(Math.abs(p2.y - p1.y) * k).toFixed(2)}${u} · ΔZ ${(Math.abs(p2.z - p1.z) * k).toFixed(2)}${u}</div>`;
+        }
+      });
+
+      // Sidebar List
+      const listEl = document.getElementById('partList');
+      catalog.forEach((item, idx) => {
+        const btn = document.createElement('button');
+        btn.className = 'part-item' + (idx === 0 ? ' active' : '');
+        btn.innerHTML = `<span>${item.label}</span><span class="part-tag">${item.tag}</span>`;
+        btn.onclick = () => {
+          listEl.querySelectorAll('.part-item').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          customEntry = null;
+          currentItem = item;
+          document.getElementById('explodeSlider').value = 0;
+          document.getElementById('explodeVal').textContent = '0%';
+          selectAndBuild(true);
+        };
+        listEl.appendChild(btn);
+      });
+
+      // Header Controls
+      document.getElementById('btnSidebar').onclick = () => {
+        document.body.classList.toggle('sidebar-collapsed');
+        setTimeout(resize, 190);
+      };
+      document.getElementById('btnNotes').onclick = () => specPopover.classList.toggle('open');
+      document.getElementById('btnTheme').onclick = () => {
+        setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+      };
+      document.getElementById('btnBed').onclick = (e) => {
+        bedOutline.visible = !bedOutline.visible;
+        e.currentTarget.classList.toggle('active', bedOutline.visible);
+      };
+
+      document.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => {
+        document.querySelectorAll('[data-mode]').forEach((x) => x.classList.remove('active'));
+        b.classList.add('active'); displayMode = b.dataset.mode; applyDisplayMode();
+      }));
+
+      document.querySelectorAll('[data-proj]').forEach((b) => (b.onclick = () => {
+        const wantOrtho = b.dataset.proj === 'ortho';
+        if (wantOrtho === isOrtho) return;
+        document.querySelectorAll('[data-proj]').forEach((x) => x.classList.remove('active'));
+        b.classList.add('active');
+        isOrtho = wantOrtho;
+        const prev = activeCam;
+        activeCam = isOrtho ? orthoCam : perspCam;
+        activeCam.position.copy(prev.position);
+        activeCam.quaternion.copy(prev.quaternion);
+        syncOrthoFrustum();
+        controls.object = activeCam;
+        controls.update();
+      }));
+
+      document.querySelectorAll('[data-unit]').forEach((b) => (b.onclick = () => {
+        document.querySelectorAll('[data-unit]').forEach((x) => x.classList.remove('active'));
+        b.classList.add('active'); units = b.dataset.unit; updateMetrology();
+      }));
+
+      document.getElementById('btnFit').onclick = () => fitCamera('iso');
+      document.getElementById('zoomFit').onclick = () => fitCamera('iso');
+      document.getElementById('zoomIn').onclick = () => zoomBy(1.25);
+      document.getElementById('zoomOut').onclick = () => zoomBy(0.8);
+
+      document.getElementById('btnMeasure').onclick = () => {
+        measureMode = !measureMode;
+        document.getElementById('btnMeasure').classList.toggle('active', measureMode);
+        document.getElementById('measureBox').style.display = measureMode ? 'block' : 'none';
+        if (!measureMode) clearMeasurements();
+      };
+      document.getElementById('btnClearMeasure').onclick = clearMeasurements;
+
+      document.getElementById('btnMat').onclick = (e) => {
+        matIdx = (matIdx + 1) % MAT_PRESETS.length;
+        const p = MAT_PRESETS[matIdx];
+        e.currentTarget.textContent = p.label;
+        activeGroup.traverse((o) => {
+          if (o.isMesh && o.material.isMeshStandardMaterial) {
+            o.material.roughness = p.roughness;
+            o.material.metalness = p.metalness;
+            o.material.needsUpdate = true;
+          }
+        });
+      };
+
+      document.querySelectorAll('[data-sec]').forEach((b) => (b.onclick = () => {
+        document.querySelectorAll('[data-sec]').forEach((x) => x.classList.remove('active'));
+        b.classList.add('active'); secAxis = b.dataset.sec; updateSectionPlane();
+      }));
+      document.getElementById('btnSecFlip').onclick = () => { secFlip *= -1; updateSectionPlane(); };
+      document.getElementById('secSlider').oninput = updateSectionPlane;
+      document.getElementById('explodeSlider').oninput = (e) => {
+        document.getElementById('explodeVal').textContent = `${e.target.value}%`;
+        applyExplode(); syncGroundAndLights(); updateSectionPlane(); updateMetrology();
+      };
+
+      function loadStlFile(file) {
+        const r = new FileReader();
+        r.onload = (ev) => {
+          const geom = stlLoader.parse(ev.target.result); geom.computeVertexNormals();
+          const edgesGeom = new THREE.EdgesGeometry(geom, 22);
+          const tris = Math.round((geom.index ? geom.index.count : geom.attributes.position.count) / 3);
+          const vol = signedVolume(geom);
+          customEntry = {
+            geom, edgesGeom, vol, tris,
+            summary: `${file.name} · ${(vol / 1000).toFixed(2)} cm³ · ${tris.toLocaleString()} tris`,
+            note: `Loaded local STL file "${file.name}" via drag-and-drop / file picker.`,
+          };
+          selectAndBuild(true);
+        };
+        r.readAsArrayBuffer(file);
+      }
+      document.getElementById('stlInput').onchange = (e) => e.target.files[0] && loadStlFile(e.target.files[0]);
+      canvas.addEventListener('dragover', (e) => e.preventDefault());
+      canvas.addEventListener('drop', (e) => { e.preventDefault(); if (e.dataTransfer.files[0]) loadStlFile(e.dataTransfer.files[0]); });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT') return;
+        if (e.key === '[') document.getElementById('btnSidebar').click();
+        if (e.key === 'o' || e.key === 'O') document.querySelector(`[data-proj="${isOrtho ? 'persp' : 'ortho'}"]`).click();
+        if (e.key === 'f' || e.key === 'F') fitCamera('iso');
+        if (e.key === 'm' || e.key === 'M') document.getElementById('btnMeasure').click();
+        if (e.key === '+' || e.key === '=') zoomBy(1.25);
+        if (e.key === '-' || e.key === '_') zoomBy(0.8);
+      });
+
+      // Clickable Interactive 3D Orientation Gizmo (Replaces 6 Toolbar View Buttons!)
+      const gizmoCanvas = document.getElementById('gizmo');
+      const gCtx = gizmoCanvas.getContext('2d');
+      let gizmoTargets = [];
+      let hoveredGizmo = null;
+
+      const GIZMO_AXES = [
+        { view: 'right',  v: new THREE.Vector3( 1, 0, 0), color: '#e06c75', label: 'X', major: true },
+        { view: 'left',   v: new THREE.Vector3(-1, 0, 0), color: '#e06c75', label: '−X', major: false },
+        { view: 'front',  v: new THREE.Vector3( 0, 1, 0), color: '#56b687', label: 'Y', major: true },
+        { view: 'back',   v: new THREE.Vector3( 0,-1, 0), color: '#56b687', label: '−Y', major: false },
+        { view: 'top',    v: new THREE.Vector3( 0, 0, 1), color: '#61afef', label: 'Z', major: true },
+        { view: 'bottom', v: new THREE.Vector3( 0, 0,-1), color: '#61afef', label: '−Z', major: false },
+      ];
+
+      function drawGizmo() {
+        gCtx.clearRect(0, 0, 208, 208);
+        const cx = 104, cy = 104, len = 64;
+        const qInv = activeCam.quaternion.clone().invert();
+        const isDark = document.documentElement.dataset.theme === 'dark';
+
+        const projected = GIZMO_AXES.map((a) => {
+          const p = a.v.clone().applyQuaternion(qInv);
+          return { ...a, p, x: cx + p.x * len, y: cy - p.y * len, r: a.major ? 19 : 13 };
+        }).sort((a, b) => a.p.z - b.p.z);
+
+        // Draw center Iso target
+        const isoHover = hoveredGizmo === 'iso';
+        gCtx.beginPath();
+        gCtx.arc(cx, cy, isoHover ? 16 : 13, 0, Math.PI * 2);
+        gCtx.fillStyle = isoHover ? (isDark ? '#3f3f46' : '#d4d4d8') : (isDark ? '#27272a' : '#e4e4e7');
+        gCtx.fill();
+        gCtx.fillStyle = isDark ? '#d4d4d8' : '#27272a';
+        gCtx.font = '600 13px Inter, sans-serif';
+        gCtx.textAlign = 'center';
+        gCtx.textBaseline = 'middle';
+        gCtx.fillText('ISO', cx, cy + 0.5);
+
+        // Draw stems & clickable axis orbs back-to-front
+        for (const a of projected) {
+          if (a.major) {
+            gCtx.beginPath();
+            gCtx.moveTo(cx, cy);
+            gCtx.lineTo(a.x, a.y);
+            gCtx.strokeStyle = a.color;
+            gCtx.lineWidth = 4;
+            gCtx.stroke();
+          }
+          const isHov = hoveredGizmo === a.view;
+          const r = isHov ? a.r + 3 : a.r;
+          gCtx.beginPath();
+          gCtx.arc(a.x, a.y, r, 0, Math.PI * 2);
+          if (a.major) {
+            gCtx.fillStyle = a.color;
+            gCtx.fill();
+            gCtx.fillStyle = '#09090b';
+            gCtx.font = '700 18px Inter, sans-serif';
+            gCtx.fillText(a.label, a.x, a.y + 1);
+          } else {
+            gCtx.fillStyle = isDark ? 'rgba(24,24,27,0.85)' : 'rgba(255,255,255,0.9)';
+            gCtx.fill();
+            gCtx.strokeStyle = a.color;
+            gCtx.lineWidth = 2.5;
+            gCtx.stroke();
+            if (isHov) {
+              gCtx.fillStyle = a.color;
+              gCtx.font = '700 13px Inter, sans-serif';
+              gCtx.fillText(a.label, a.x, a.y + 0.5);
+            }
+          }
+          if (isHov) {
+            gCtx.beginPath();
+            gCtx.arc(a.x, a.y, r + 4, 0, Math.PI * 2);
+            gCtx.strokeStyle = isDark ? 'rgba(255,255,255,0.7)' : 'rgba(9,9,11,0.5)';
+            gCtx.lineWidth = 2;
+            gCtx.stroke();
+          }
+        }
+        gizmoTargets = projected.slice().reverse(); // front-most hit wins!
+      }
+
+      function hitTestGizmo(e) {
+        const rect = gizmoCanvas.getBoundingClientRect();
+        const x = ((e.clientX - rect.left) / rect.width) * 208;
+        const y = ((e.clientY - rect.top) / rect.height) * 208;
+        for (const t of gizmoTargets) {
+          if (Math.hypot(x - t.x, y - t.y) <= t.r + 6) return t.view;
+        }
+        if (Math.hypot(x - 104, y - 104) <= 18) return 'iso';
+        return null;
+      }
+      gizmoCanvas.addEventListener('pointermove', (e) => { hoveredGizmo = hitTestGizmo(e); });
+      gizmoCanvas.addEventListener('pointerleave', () => { hoveredGizmo = null; });
+      gizmoCanvas.addEventListener('click', (e) => {
+        const v = hitTestGizmo(e);
+        if (v) fitCamera(v);
+      });
+
+      function resize() {
+        const w = canvas.parentElement.clientWidth || 800, h = canvas.parentElement.clientHeight || 600;
+        renderer.setSize(w, h, false);
+        perspCam.aspect = w / h;
+        perspCam.updateProjectionMatrix();
+        syncOrthoFrustum();
+      }
+      window.addEventListener('resize', resize);
+
+      setTheme('dark');
+      resize();
+      await selectAndBuild(true);
+
+      function animate() {
+        requestAnimationFrame(animate);
+        controls.update();
+        const dist = activeCam.position.distanceTo(controls.target);
+        const pct = isOrtho ? Math.round(orthoCam.zoom * 100) : Math.round((baseFitDist / Math.max(dist, 0.1)) * 100);
+        document.getElementById('zoomPct').textContent = `${pct}%`;
+        drawGizmo();
+        renderer.render(scene, activeCam);
+      }
+      animate();
+    } catch (err) {
+      console.error(err);
+      specLine.textContent = `Viewer error: ${err && err.message ? err.message : String(err)}`;
+    }
+  })();
+  </script>
+</body>
+</html>
